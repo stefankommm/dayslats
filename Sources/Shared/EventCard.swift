@@ -1,0 +1,280 @@
+import SwiftUI
+
+// MARK: Design tokens
+//
+// One idea runs through every card: the event's colour is the whole surface,
+// the number is set in a tall condensed face, and time is drawn as a row of
+// slats. No borders, shadows or gradients.
+
+enum Stock {
+    /// The colours offered in the editor, named like paper stock.
+    static let all: [(name: String, hex: String)] = [
+        ("Marigold", "#F5B700"),
+        ("Tangerine", "#F27B21"),
+        ("Vermilion", "#E23D28"),
+        ("Fuchsia", "#D43A8C"),
+        ("Plum", "#6B3FA0"),
+        ("Cobalt", "#2346E8"),
+        ("Spruce", "#12735F"),
+        ("Ink", "#17171C"),
+        ("Fog", "#E3E6EA"),
+    ]
+
+    static let ink = Color(hex: "#17171C")
+}
+
+enum Face {
+    /// Tall condensed numerals: the one loud element on a card.
+    static func numeral(_ size: CGFloat) -> Font { .custom("DINCondensed-Bold", fixedSize: size) }
+    static func title(_ size: CGFloat) -> Font { .custom("AvenirNext-DemiBold", fixedSize: size) }
+    static func text(_ size: CGFloat) -> Font { .custom("AvenirNext-Medium", fixedSize: size) }
+}
+
+extension Color {
+    init(hex: String) {
+        let (r, g, b) = Color.rgb(hex)
+        self.init(.sRGB, red: r, green: g, blue: b)
+    }
+
+    static func rgb(_ hex: String) -> (Double, Double, Double) {
+        var text = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("#") { text.removeFirst() }
+        var value: UInt64 = 0
+        Scanner(string: text).scanHexInt64(&value)
+        return (
+            Double((value >> 16) & 0xFF) / 255,
+            Double((value >> 8) & 0xFF) / 255,
+            Double(value & 0xFF) / 255
+        )
+    }
+}
+
+extension CountdownEvent {
+    var surface: Color { Color(hex: colorHex) }
+
+    /// True when the surface is light enough to need dark type.
+    var surfaceIsLight: Bool {
+        func linear(_ c: Double) -> Double {
+            c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let (r, g, b) = Color.rgb(colorHex)
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) > 0.36
+    }
+
+    /// Type and mark colour that reads on the surface.
+    var onSurface: Color { surfaceIsLight ? Stock.ink : .white }
+}
+
+// MARK: Card surface
+
+/// The coloured field behind a card. For the Fill style the field itself is
+/// the progress bar: the part of the span still ahead is dimmed.
+struct EventSurface: View {
+    let event: CountdownEvent
+    let now: Date
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .trailing) {
+                event.surface
+                if event.style == .gradient {
+                    (event.surfaceIsLight ? Color.white.opacity(0.5) : Color.black.opacity(0.34))
+                        .frame(width: geo.size.width * (1 - event.progress(at: now)))
+                }
+            }
+        }
+    }
+}
+
+// MARK: Card
+
+/// One event drawn as a card. Used by the app's preview and by the widgets.
+/// Draws no background of its own; pair it with `EventSurface`.
+struct EventCard: View {
+    let event: CountdownEvent
+    let now: Date
+    /// True for the medium (wide) widget size.
+    var wide = false
+
+    private var progress: Double { event.progress(at: now) }
+    private var ink: Color { event.onSurface }
+    private var headlineText: (value: String, unit: String) { event.headline(at: now) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Spacer(minLength: 2)
+            switch event.style {
+            case .bar: slatsBody
+            case .dots: gridBody
+            case .gradient: fillBody
+            case .ring: dialBody
+            case .number: numeralBody
+            }
+        }
+        .foregroundStyle(ink)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(event.title)
+                .font(Face.title(13))
+                .lineLimit(wide ? 1 : 2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Image(systemName: event.symbol)
+                .font(.system(size: 12, weight: .bold))
+                .opacity(0.9)
+        }
+    }
+
+    /// The number with its unit sitting on the same baseline.
+    private func numeralRow(size: CGFloat, showPercent: Bool = true) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 6) {
+            Text(headlineText.value)
+                .font(Face.numeral(size))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(headlineText.unit)
+                .font(Face.text(12))
+                .lineLimit(1)
+                .opacity(0.85)
+            Spacer(minLength: 0)
+            if wide && showPercent {
+                Text("\(Int((progress * 100).rounded()))%")
+                    .font(Face.text(12))
+                    .opacity(0.85)
+            }
+        }
+        // DIN Condensed carries deep descender space below its numerals.
+        .padding(.bottom, -size * 0.2)
+    }
+
+    // MARK: Styles
+
+    /// One slat per day when the span is short enough, otherwise a fixed count.
+    private var slatsBody: some View {
+        let cap = wide ? 80 : 36
+        let days = Calendar.current.dateComponents([.day], from: event.start, to: event.end).day ?? cap
+        let count = max(2, min(cap, days))
+        let filled = Int((progress * Double(count)).rounded(.down))
+        return VStack(alignment: .leading, spacing: 9) {
+            numeralRow(size: 68)
+            HStack(spacing: count > 50 ? 1.5 : 2) {
+                ForEach(0..<count, id: \.self) { index in
+                    Rectangle().opacity(index < filled ? 1 : 0.28)
+                }
+            }
+            .frame(height: 24)
+        }
+    }
+
+    private var gridBody: some View {
+        let columns = wide ? 24 : 12
+        let rows = 3
+        let filled = Int((progress * Double(columns * rows)).rounded())
+        return VStack(alignment: .leading, spacing: 9) {
+            numeralRow(size: 56)
+            VStack(spacing: 2) {
+                ForEach(0..<rows, id: \.self) { row in
+                    HStack(spacing: 2) {
+                        ForEach(0..<columns, id: \.self) { column in
+                            Rectangle()
+                                .opacity(row * columns + column < filled ? 1 : 0.28)
+                                .aspectRatio(1, contentMode: .fit)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var fillBody: some View {
+        numeralRow(size: 92)
+    }
+
+    private var dialBody: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: 0)
+                Text(headlineText.value)
+                    .font(Face.numeral(wide ? 80 : 60))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.bottom, -(wide ? 80 : 60) * 0.2)
+                Text(headlineText.unit)
+                    .font(Face.text(12))
+                    .opacity(0.85)
+                    .padding(.top, 4)
+            }
+            Spacer(minLength: 6)
+            ZStack {
+                Circle().stroke(lineWidth: 11).opacity(0.28)
+                Circle()
+                    .trim(from: 0, to: max(0.001, progress))
+                    .stroke(style: StrokeStyle(lineWidth: 11, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+            .padding(5.5)
+            .frame(width: wide ? 96 : 62, height: wide ? 96 : 62)
+        }
+    }
+
+    private var numeralBody: some View {
+        let size: CGFloat = wide ? 112 : 96
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(headlineText.value)
+                .font(Face.numeral(size))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.bottom, -size * 0.2)
+            Text(headlineText.unit)
+                .font(Face.text(12))
+                .opacity(0.85)
+                .padding(.top, 2)
+        }
+    }
+}
+
+// MARK: Rows
+
+/// A strip for lists. The strip is the progress bar, as in the Fill card.
+struct EventStrip: View {
+    let event: CountdownEvent
+    let now: Date
+
+    var body: some View {
+        let h = event.headline(at: now)
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: event.symbol)
+                .font(.system(size: 11, weight: .bold))
+                .frame(width: 16)
+            Text(event.title)
+                .font(Face.title(12))
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Text(h.value)
+                .font(Face.numeral(22))
+                .padding(.bottom, -5)
+            Text(h.unit)
+                .font(Face.text(10))
+                .opacity(0.85)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .foregroundStyle(event.onSurface)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 34)
+        .background {
+            GeometryReader { geo in
+                ZStack(alignment: .trailing) {
+                    event.surface
+                    (event.surfaceIsLight ? Color.white.opacity(0.5) : Color.black.opacity(0.34))
+                        .frame(width: geo.size.width * (1 - event.progress(at: now)))
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+    }
+}
