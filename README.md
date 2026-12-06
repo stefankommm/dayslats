@@ -12,6 +12,12 @@ and in desktop widgets.
 
 ![The Daybar window](docs/window-light.png)
 
+<p align="center">
+  <img src="docs/widget-desktop.png" width="300" alt="A Daybar widget on the desktop">
+  <br>
+  <em>A Daybar widget on the desktop</em>
+</p>
+
 ## Features
 
 - **Countdowns with progress.** Every event has a start and an end, so Daybar
@@ -77,6 +83,8 @@ The next event to finish appears in the menu bar. Finished events move to their
 own group at the bottom of the sidebar.
 
 ### Widgets
+
+<img src="docs/widget-desktop.png" width="240" alt="The Slats widget on the desktop">
 
 1. Right-click the desktop and choose **Edit Widgets**.
 2. Search for **Daybar**.
