@@ -1,13 +1,13 @@
 #!/bin/bash
-# Builds Daybar.app (with its widget extension) using only the Command Line Tools.
-#   ./build.sh            build into ./build/Daybar.app
+# Builds Dayslats.app (with its widget extension) using only the Command Line Tools.
+#   ./build.sh            build into ./build/Dayslats.app
 #   ./build.sh install    build, copy to /Applications and launch
 set -euo pipefail
 cd "$(dirname "$0")"
 
 TARGET="arm64-apple-macos14.0"
-APP="build/Daybar.app"
-APPEX="$APP/Contents/PlugIns/DaybarWidget.appex"
+APP="build/Dayslats.app"
+APPEX="$APP/Contents/PlugIns/DayslatsWidget.appex"
 SWIFT_FLAGS=(-O -swift-version 5 -parse-as-library -target "$TARGET")
 
 rm -rf build
@@ -15,13 +15,13 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APPEX/Contents/MacOS"
 
 echo "==> Compiling app"
 swiftc "${SWIFT_FLAGS[@]}" Sources/Shared/*.swift Sources/App/*.swift \
-  -o "$APP/Contents/MacOS/Daybar"
+  -o "$APP/Contents/MacOS/Dayslats"
 
 echo "==> Compiling widget"
 swiftc "${SWIFT_FLAGS[@]}" -application-extension \
   Sources/Shared/*.swift Sources/Widget/*.swift \
   -Xlinker -e -Xlinker _NSExtensionMain \
-  -o "$APPEX/Contents/MacOS/DaybarWidget"
+  -o "$APPEX/Contents/MacOS/DayslatsWidget"
 
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
 cp Resources/Widget-Info.plist "$APPEX/Contents/Info.plist"
@@ -44,8 +44,8 @@ echo "Built $APP"
 
 if [ "${1:-}" = "install" ]; then
   echo "==> Installing to /Applications"
-  pkill -x Daybar 2>/dev/null || true
-  rm -rf /Applications/Daybar.app
-  cp -R "$APP" /Applications/Daybar.app
-  open /Applications/Daybar.app
+  pkill -x Dayslats 2>/dev/null || true
+  rm -rf /Applications/Dayslats.app
+  cp -R "$APP" /Applications/Dayslats.app
+  open /Applications/Dayslats.app
 fi

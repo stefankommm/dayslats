@@ -75,7 +75,7 @@ enum EventStore {
     }
 
     static var fileURL: URL {
-        realHome.appendingPathComponent("Library/Application Support/Daybar/events.json")
+        realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
     }
 
     static func load() -> [CountdownEvent] {

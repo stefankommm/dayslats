@@ -16,24 +16,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build Daybar.app
+      - name: Build Dayslats.app
         run: ./build.sh
 
       - name: Check the bundle
         run: |
-          codesign --verify --deep --strict build/Daybar.app
-          test -x build/Daybar.app/Contents/PlugIns/DaybarWidget.appex/Contents/MacOS/DaybarWidget
+          codesign --verify --deep --strict build/Dayslats.app
+          test -x build/Dayslats.app/Contents/PlugIns/DayslatsWidget.appex/Contents/MacOS/DayslatsWidget
 
       - name: Zip
-        run: ditto -c -k --keepParent build/Daybar.app Daybar.zip
+        run: ditto -c -k --keepParent build/Dayslats.app Dayslats.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Daybar
-          path: Daybar.zip
+          name: Dayslats
+          path: Dayslats.zip
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" Daybar.zip --title "Daybar $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" Dayslats.zip --title "Dayslats $GITHUB_REF_NAME" --generate-notes

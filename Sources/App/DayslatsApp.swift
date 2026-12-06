@@ -82,11 +82,11 @@ final class AppModel: ObservableObject {
 }
 
 @main
-struct DaybarApp: App {
+struct DayslatsApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        Window("Daybar", id: "main") {
+        Window("Dayslats", id: "main") {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 900, minHeight: 660)
@@ -125,13 +125,13 @@ struct MenuContent: View {
             Text("No events yet")
         }
         Divider()
-        Button("Open Daybar") { showWindow() }
+        Button("Open Dayslats") { showWindow() }
         Button("New Event") {
             model.add()
             showWindow()
         }
         Divider()
-        Button("Quit Daybar") { NSApp.terminate(nil) }
+        Button("Quit Dayslats") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 
@@ -141,7 +141,7 @@ struct MenuContent: View {
     }
 }
 
-/// Development aid: `Daybar --snapshot out.png [--dark]` opens the window with
+/// Development aid: `Dayslats --snapshot out.png [--dark]` opens the window with
 /// demo events, writes a picture of it and quits. Nothing is saved in this mode.
 enum Snapshot {
     static let path: String? = {

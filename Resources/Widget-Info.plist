@@ -5,15 +5,15 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>Daybar</string>
+  <string>Dayslats</string>
   <key>CFBundleExecutable</key>
-  <string>DaybarWidget</string>
+  <string>DayslatsWidget</string>
   <key>CFBundleIdentifier</key>
-  <string>local.daybar.widget</string>
+  <string>local.dayslats.widget</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>DaybarWidget</string>
+  <string>DayslatsWidget</string>
   <key>CFBundlePackageType</key>
   <string>XPC!</string>
   <key>CFBundleShortVersionString</key>

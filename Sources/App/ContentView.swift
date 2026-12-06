@@ -340,7 +340,7 @@ struct Controls: View {
                     ) {
                         Button("Delete Event", role: .destructive) { model.delete(event.id) }
                     } message: {
-                        Text("This removes it from Daybar and from any widget showing it.")
+                        Text("This removes it from Dayslats and from any widget showing it.")
                     }
                 }
             }

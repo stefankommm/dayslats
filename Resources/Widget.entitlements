@@ -8,7 +8,7 @@
   <!-- Lets the widget read the events file the app writes. -->
   <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
   <array>
-    <string>/Library/Application Support/Daybar/</string>
+    <string>/Library/Application Support/Dayslats/</string>
   </array>
 </dict>
 </plist>

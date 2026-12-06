@@ -1,26 +1,26 @@
-# Daybar
+# Dayslats
 
-[![Build](https://github.com/stefankommm/daybar/actions/workflows/build.yml/badge.svg)](https://github.com/stefankommm/daybar/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/stefankommm/daybar)](https://github.com/stefankommm/daybar/releases/latest)
+[![Build](https://github.com/stefankommm/dayslats/actions/workflows/build.yml/badge.svg)](https://github.com/stefankommm/dayslats/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/stefankommm/dayslats)](https://github.com/stefankommm/dayslats/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black)
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20WidgetKit-orange)
 
-A free, open-source countdown and progress app for macOS. Track the days left
+**Not long now.** A free, open-source countdown and progress app for macOS. Track the days left
 until a launch, a trip, a deadline or a birthday, in a window, in the menu bar
 and in desktop widgets.
 
-![The Daybar window](docs/window-light.png)
+![The Dayslats window](docs/window-light.png)
 
 <p align="center">
-  <img src="docs/widget-desktop.png" width="300" alt="A Daybar widget on the desktop">
+  <img src="docs/widget-desktop.png" width="300" alt="A Dayslats widget on the desktop">
   <br>
-  <em>A Daybar widget on the desktop</em>
+  <em>A Dayslats widget on the desktop</em>
 </p>
 
 ## Features
 
-- **Countdowns with progress.** Every event has a start and an end, so Daybar
+- **Countdowns with progress.** Every event has a start and an end, so Dayslats
   shows both the days left and how much of the wait is already behind you.
 - **Five card styles.** Slats, Grid, Fill, Dial and Numeral.
 - **Nine colours** named like paper stock, plus any custom colour.
@@ -46,13 +46,13 @@ Condensed and time drawn as slats.
 
 ### Download
 
-1. Download `Daybar.zip` from the [latest release](https://github.com/stefankommm/daybar/releases/latest).
-2. Unzip it and move **Daybar** to your Applications folder.
+1. Download `Dayslats.zip` from the [latest release](https://github.com/stefankommm/dayslats/releases/latest).
+2. Unzip it and move **Dayslats** to your Applications folder.
 3. The app is not notarised by Apple, so clear the download flag once before
    opening it:
 
    ```sh
-   xattr -dr com.apple.quarantine /Applications/Daybar.app
+   xattr -dr com.apple.quarantine /Applications/Dayslats.app
    ```
 
 Needs macOS 14 (Sonoma) or later on an Apple silicon Mac. If the widgets do not
@@ -65,17 +65,17 @@ Needs the Xcode Command Line Tools (`xcode-select --install`). It takes about a
 minute.
 
 ```sh
-git clone https://github.com/stefankommm/daybar.git
-cd daybar
+git clone https://github.com/stefankommm/dayslats.git
+cd dayslats
 ./build.sh install
 ```
 
 This compiles the app, copies it to `/Applications` and launches it. To build
-without installing, run `./build.sh`; the app lands in `build/Daybar.app`.
+without installing, run `./build.sh`; the app lands in `build/Dayslats.app`.
 
-## Using Daybar
+## Using Dayslats
 
-1. Open Daybar and press **+** to add an event.
+1. Open Dayslats and press **+** to add an event.
 2. Give it a name, a start date and an end date.
 3. Pick a style, a colour and an icon.
 
@@ -87,7 +87,7 @@ own group at the bottom of the sidebar.
 <img src="docs/widget-desktop.png" width="240" alt="The Slats widget on the desktop">
 
 1. Right-click the desktop and choose **Edit Widgets**.
-2. Search for **Daybar**.
+2. Search for **Dayslats**.
 3. Drag a widget to the desktop or into Notification Centre.
 
 | Widget | Shows |
@@ -110,16 +110,16 @@ scripts          make-icon.swift draws the app icon, render-cards.swift the card
 build.sh         compiles, assembles the .app bundle and signs it
 ```
 
-Events are stored in `~/Library/Application Support/Daybar/events.json`. The
+Events are stored in `~/Library/Application Support/Dayslats/events.json`. The
 widget extension is sandboxed and has read-only access to that folder.
 
-For development, `Daybar --snapshot out.png [--dark]` opens the window with demo
+For development, `Dayslats --snapshot out.png [--dark]` opens the window with demo
 events, writes a picture of it and quits without touching your saved events.
 The window screenshots above are made this way; the card sheets come from
 `scripts/render-cards.swift`.
 
 Every push is built on GitHub Actions, and pushing a `v*` tag publishes a
-release with `Daybar.zip` attached.
+release with `Dayslats.zip` attached.
 
 ## Limitations
 
