@@ -1,6 +1,6 @@
 # Dayslats
 
-![Dayslats: countdowns for macOS, in a window, the menu bar and desktop widgets](docs/social-preview.png)
+![Dayslats: countdowns for macOS, in a window, the menu bar and desktop widgets](docs/banner.png)
 
 [![Build](https://github.com/stefankommm/dayslats/actions/workflows/build.yml/badge.svg)](https://github.com/stefankommm/dayslats/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/stefankommm/dayslats)](https://github.com/stefankommm/dayslats/releases/latest)
