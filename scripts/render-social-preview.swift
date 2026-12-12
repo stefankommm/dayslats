@@ -1,8 +1,9 @@
-// Draws the banner at the top of the README, which is also the picture GitHub
-// shows when the repository is shared (Settings > Social preview).
+// Draws the banner: docs/banner.png opens the README, and docs/social-preview.png
+// is the same picture at the size GitHub takes as a repository's social
+// preview (Settings > Social preview; 1280 by 640, under 1 MB).
 // Build and run from the repository root:
 //   swiftc -parse-as-library Sources/Shared/*.swift scripts/render-social-preview.swift -o build/render-social-preview
-//   build/render-social-preview docs/social-preview.png
+//   build/render-social-preview docs/banner.png docs/social-preview.png
 import AppKit
 import SwiftUI
 
@@ -65,52 +66,92 @@ struct Banner: View {
     let events: [String: CountdownEvent]
     let now: Date
 
-    /// Rows of widgets, each a list of (event, wide). They run off the top,
-    /// the bottom and the right edge.
+    /// A wall of widgets, each row a list of (event, wide). It is tilted and
+    /// runs off the top, the bottom and the right edge.
     private let rows: [[(String, Bool)]] = [
-        [("exam", false), ("wedding", true), ("birthday", false)],
-        [("newyear", true), ("launch", false), ("trip", false)],
-        [("thesis", false), ("trip", true), ("wedding", false)],
-        [("launch", true), ("birthday", false), ("newyear", false)],
+        [("trip", false), ("thesis", true), ("exam", false), ("launch", true)],
+        [("birthday", true), ("exam", false), ("wedding", true), ("birthday", false)],
+        [("launch", false), ("newyear", true), ("launch", false), ("trip", true)],
+        [("wedding", true), ("thesis", false), ("trip", true), ("exam", false)],
+        [("exam", false), ("launch", true), ("birthday", false), ("newyear", true)],
+        [("newyear", true), ("wedding", false), ("thesis", true), ("trip", false)],
     ]
+
+    private let canvas = Color(hex: "#1E1E20")
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color(hex: "#1E1E20")
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(0..<rows.count, id: \.self) { index in
-                    HStack(spacing: 16) {
-                        ForEach(0..<rows[index].count, id: \.self) { column in
-                            let item = rows[index][column]
-                            Widget(event: events[item.0]!, now: now, wide: item.1)
-                        }
-                    }
-                    .offset(x: index.isMultiple(of: 2) ? 44 : 0)
-                }
-            }
-            .scaleEffect(1.2, anchor: .topLeading)
-            .offset(x: 592, y: -128)
-
-            VStack(alignment: .leading, spacing: 0) {
-                AppIcon(size: 132)
-                Text("Dayslats")
-                    .font(Face.title(92))
-                    .padding(.top, 34)
-                Text("Not long now.")
-                    .font(Face.title(34))
-                    .padding(.top, 2)
-                Text("Countdowns for macOS, in a window,\nthe menu bar and desktop widgets.")
-                    .font(Face.text(24))
-                    .lineSpacing(5)
-                    .opacity(0.62)
-                    .padding(.top, 22)
-            }
-            .foregroundStyle(.white)
-            .padding(.leading, 76)
-            .frame(height: 640)
+            canvas
+            wall
+            // The wall slips under the words instead of stopping at an edge.
+            LinearGradient(
+                stops: [
+                    .init(color: canvas, location: 0),
+                    .init(color: canvas, location: 0.40),
+                    .init(color: canvas.opacity(0), location: 0.50),
+                ], startPoint: .leading, endPoint: .trailing)
+            words
         }
         .frame(width: 1280, height: 640, alignment: .topLeading)
         .clipped()
+    }
+
+    private var wall: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(0..<rows.count, id: \.self) { index in
+                HStack(spacing: 16) {
+                    ForEach(0..<rows[index].count, id: \.self) { column in
+                        let item = rows[index][column]
+                        Widget(event: events[item.0]!, now: now, wide: item.1)
+                    }
+                }
+                .offset(x: index.isMultiple(of: 2) ? 0 : -96)
+            }
+        }
+        .fixedSize()
+        .scaleEffect(1.12)
+        .rotationEffect(.degrees(-11))
+        .offset(x: 548, y: -230)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            AppIcon(size: 112)
+            Text("Dayslats")
+                .font(Face.title(92))
+                .padding(.top, 26)
+            Text("Not long now.")
+                .font(Face.title(34))
+            // Time drawn the way the cards draw it.
+            HStack(spacing: 4) {
+                ForEach(0..<40, id: \.self) { index in
+                    Rectangle().opacity(index < 28 ? 1 : 0.28)
+                }
+            }
+            .frame(width: 396, height: 26)
+            .padding(.top, 24)
+            Text("Countdowns for macOS, in a window,\nthe menu bar and desktop widgets.")
+                .font(Face.text(23))
+                .lineSpacing(4)
+                .opacity(0.66)
+                .padding(.top, 24)
+            HStack(spacing: 10) {
+                chip("Free and open source")
+                chip("macOS 14+")
+            }
+            .padding(.top, 24)
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, 76)
+        .frame(height: 640)
+    }
+
+    private func chip(_ text: String) -> some View {
+        Text(text)
+            .font(Face.title(16))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(.white.opacity(0.12), in: Capsule())
     }
 }
 
@@ -119,7 +160,7 @@ struct RenderSocialPreview {
     @MainActor
     static func main() {
         let args = CommandLine.arguments
-        guard args.count > 1 else { fatalError("usage: render-social-preview out.png") }
+        guard args.count == 3 else { fatalError("usage: render-social-preview banner.png social-preview.png") }
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         func make(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, left: Int, span: Int) -> CountdownEvent {
@@ -140,11 +181,13 @@ struct RenderSocialPreview {
         ]
         // Noon, so that every card counts whole days whatever the time of the build.
         let now = cal.date(byAdding: .hour, value: 12, to: today)!
-        let renderer = ImageRenderer(content: Banner(events: events, now: now))
-        renderer.scale = 2
-        guard let image = renderer.cgImage,
-              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-        else { fatalError("could not render") }
-        try! png.write(to: URL(fileURLWithPath: args[1]))
+        for (path, scale) in [(args[1], 2.0), (args[2], 1.0)] {
+            let renderer = ImageRenderer(content: Banner(events: events, now: now))
+            renderer.scale = scale
+            guard let image = renderer.cgImage,
+                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            else { fatalError("could not render") }
+            try! png.write(to: URL(fileURLWithPath: path))
+        }
     }
 }
