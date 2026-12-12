@@ -52,13 +52,23 @@ extension Color {
 extension CountdownEvent {
     var surface: Color { Color(hex: colorHex) }
 
-    /// True when the surface is light enough to need dark type.
+    /// True when the surface is light enough to need dark type: the point
+    /// where white type would fall under a 3:1 contrast ratio.
     var surfaceIsLight: Bool {
         func linear(_ c: Double) -> Double {
             c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
         }
         let (r, g, b) = Color.rgb(colorHex)
-        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) > 0.36
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) > 0.30
+    }
+
+    /// Laid over the part of a surface that stands for time still to come.
+    /// Light surfaces are washed out, dark ones dimmed, and the darkest, which
+    /// cannot get visibly darker, are lifted instead.
+    var remainderTint: Color {
+        if surfaceIsLight { return Color.white.opacity(0.5) }
+        let (r, g, b) = Color.rgb(colorHex)
+        return max(r, g, b) < 0.2 ? Color.white.opacity(0.16) : Color.black.opacity(0.34)
     }
 
     /// Type and mark colour that reads on the surface.
@@ -78,7 +88,7 @@ struct EventSurface: View {
             ZStack(alignment: .trailing) {
                 event.surface
                 if event.style == .gradient {
-                    (event.surfaceIsLight ? Color.white.opacity(0.5) : Color.black.opacity(0.34))
+                    event.remainderTint
                         .frame(width: geo.size.width * (1 - event.progress(at: now)))
                 }
             }
@@ -118,7 +128,7 @@ struct EventCard: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(event.title)
+            Text(event.displayTitle)
                 .font(Face.title(13))
                 .lineLimit(wide ? 1 : 2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -156,8 +166,7 @@ struct EventCard: View {
     /// One slat per day when the span is short enough, otherwise a fixed count.
     private var slatsBody: some View {
         let cap = wide ? 80 : 36
-        let days = Calendar.current.dateComponents([.day], from: event.start, to: event.end).day ?? cap
-        let count = max(2, min(cap, days))
+        let count = max(1, min(cap, event.spanDays))
         let filled = Int((progress * Double(count)).rounded(.down))
         return VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 68)
@@ -250,7 +259,7 @@ struct EventStrip: View {
             Image(systemName: event.symbol)
                 .font(.system(size: 11, weight: .bold))
                 .frame(width: 16)
-            Text(event.title)
+            Text(event.displayTitle)
                 .font(Face.title(12))
                 .lineLimit(1)
             Spacer(minLength: 6)
@@ -270,7 +279,7 @@ struct EventStrip: View {
             GeometryReader { geo in
                 ZStack(alignment: .trailing) {
                     event.surface
-                    (event.surfaceIsLight ? Color.white.opacity(0.5) : Color.black.opacity(0.34))
+                    event.remainderTint
                         .frame(width: geo.size.width * (1 - event.progress(at: now)))
                 }
             }

@@ -75,9 +75,10 @@ without installing, run `./build.sh`; the app lands in `build/Dayslats.app`.
 
 ## Using Dayslats
 
-1. Open Dayslats and press **+** to add an event.
-2. Give it a name, a start date and an end date.
-3. Pick a style, a colour and an icon.
+1. Open Dayslats and press **New Event** (or ⌘N).
+2. Give it a name and an end date, then press **Add Event**.
+3. Pick a style, a colour and an icon. The small and medium widgets at the top
+   of the window redraw as you go, so what you see is what lands on the desktop.
 
 The next event to finish appears in the menu bar. Finished events move to their
 own group at the bottom of the sidebar.
@@ -86,24 +87,30 @@ own group at the bottom of the sidebar.
 
 <img src="docs/widget-desktop.png" width="240" alt="The Slats widget on the desktop">
 
-1. Right-click the desktop and choose **Edit Widgets**.
-2. Search for **Dayslats**.
-3. Drag a widget to the desktop or into Notification Centre.
+![Setting up a widget in Dayslats](docs/widget-setup.png)
+
+1. Select an event and press **Set Up Widget** (or leave **Give it a desktop
+   widget** ticked when you add the event). Dayslats gives it the first free
+   slot and shows the next steps right there, until the widget is placed.
+2. Right-click the desktop and choose **Edit Widgets**.
+3. Search for **Dayslats**.
+4. Drag the widget for that slot to the desktop or into Notification Centre.
 
 | Widget | Shows |
 | --- | --- |
-| Next up | The event that ends soonest |
+| Slot 1 to Slot 4 | Always the event you assign to that slot in the app |
+| Next up | Changes by itself: whichever event ends soonest |
 | All events | A list of your countdowns |
-| Slot 1 to Slot 4 | The event you assign to that slot in the app |
 
-To choose what a slot widget shows, select an event in the app and set
-**Widget → Slot**.
+To show an event in a different slot widget, use **Change**; **Remove** takes
+it off its widget. The **Next up** and **All events** widgets fill themselves
+in and need no setup.
 
 ## How it works
 
 ```
 Sources/Shared   event model, JSON store and the card views (app and widget)
-Sources/App      the window, editor and menu bar item
+Sources/App      the window, the event studio and the menu bar item
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card sheet
@@ -115,6 +122,10 @@ widget extension is sandboxed and has read-only access to that folder.
 
 For development, `Dayslats --snapshot out.png [--dark]` opens the window with demo
 events, writes a picture of it and quits without touching your saved events.
+`Dayslats --demo` opens the same demo events and stays open; add `--select=N`
+to select the Nth event, `--new` to show the New Event sheet, `--calendar` to
+open the end date's calendar or `--placed` to act as if the Slot 1 widget were
+already on the desktop.
 The window screenshots above are made this way; the card sheets come from
 `scripts/render-cards.swift`.
 

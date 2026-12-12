@@ -5,28 +5,139 @@ import WidgetKit
 final class AppModel: ObservableObject {
     @Published var events: [CountdownEvent] {
         didSet {
-            guard events != oldValue, Snapshot.path == nil else { return }
-            EventStore.save(events)
-            WidgetCenter.shared.reloadAllTimelines()
+            guard events != oldValue, !Snapshot.isDemo else { return }
+            scheduleSave()
         }
     }
     @Published var selection: CountdownEvent.ID?
     @Published var now = Date()
+    /// The event being set up in the "New Event" sheet. Nothing is saved until it is added.
+    @Published var draft: CountdownEvent?
+    /// The event whose deletion is waiting for confirmation.
+    @Published var pendingDelete: CountdownEvent.ID?
+    /// Its name, kept so the dialog still reads right while it closes.
+    private(set) var pendingDeleteTitle = ""
+    /// Slots whose widget is out on the desktop or in Notification Centre.
+    @Published var placedSlots: Set<Int> = []
+    /// Bumped to hand keyboard focus back to the sidebar.
+    @Published var sidebarFocusRequests = 0
+    /// A "New Event" asked for while the window was closed; it opens with the window.
+    private var newEventWaitingForWindow = false
+
+    /// The slot the sheet offers the draft, fixed for as long as the sheet is up.
+    private(set) var draftSlotOffer: Int?
+
+    private var lastDraft = CountdownEvent()
+    private var pendingSave: DispatchWorkItem?
 
     private var timer: Timer?
 
     init() {
-        var loaded = Snapshot.path == nil ? EventStore.load() : Snapshot.demoEvents
-        if Snapshot.path == nil, loaded.isEmpty, !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
+        var loaded = Snapshot.isDemo ? Snapshot.demoEvents : EventStore.load()
+        if !Snapshot.isDemo, loaded.isEmpty, !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
             loaded = [EventStore.sample]
             EventStore.save(loaded)
         }
         events = loaded
-        selection = EventStore.sorted(loaded, at: Date()).first?.id
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            self?.now = Date()
-        }
+        let sorted = EventStore.sorted(loaded, at: Date())
+        selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil } ?? sorted.first)?.id
+        newEventWaitingForWindow = Snapshot.opensNew
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        let center = NotificationCenter.default
+        center.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.saveNow() }
+        // Coming back to the app, say after dragging a widget out or after sleep.
+        center.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.refresh() }
+        refreshPlacements()
         Snapshot.scheduleIfRequested()
+    }
+
+    private func refresh() {
+        now = Date()
+        refreshPlacements()
+    }
+
+    /// Asks WidgetKit which slot widgets the user has placed.
+    func refreshPlacements() {
+        if Snapshot.isDemo {
+            placedSlots = Snapshot.placedSlots
+            return
+        }
+        WidgetCenter.shared.getCurrentConfigurations { [weak self] result in
+            // On a failed query, keep what was known rather than forget placed widgets.
+            guard let kinds = (try? result.get())?.map(\.kind) else { return }
+            let prefix = "local.dayslats.slot"
+            let slots = Set(kinds.compactMap { $0.hasPrefix(prefix) ? Int($0.dropFirst(prefix.count)) : nil })
+            DispatchQueue.main.async {
+                if self?.placedSlots != slots { self?.placedSlots = slots }
+            }
+        }
+    }
+
+    /// The window is up. A sheet has nothing to attach to before that.
+    func windowAppeared() {
+        mainWindowIsOpen = true
+        guard newEventWaitingForWindow else { return }
+        newEventWaitingForWindow = false
+        DispatchQueue.main.async { [weak self] in self?.beginDraft() }
+    }
+
+    func windowClosed() { mainWindowIsOpen = false }
+
+    /// True from the window appearing until it is closed. Minimising it or
+    /// hiding the app leaves it open: bringing it back does not make it
+    /// "appear" again.
+    private var mainWindowIsOpen = false
+
+    /// Typing a name or dragging in the colour picker changes the events many
+    /// times a second, so writes to disk and widget reloads wait for a pause.
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveNow() }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    private func saveNow() {
+        guard pendingSave != nil else { return }
+        pendingSave?.cancel()
+        pendingSave = nil
+        EventStore.save(events)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func requestDelete(_ id: CountdownEvent.ID) {
+        guard let event = events.first(where: { $0.id == id }) else { return }
+        pendingDeleteTitle = event.displayTitle
+        pendingDelete = id
+    }
+
+    /// Starts a new event from a menu: brings the window up first, because
+    /// the sheet has nothing to attach to while the window is closed.
+    func newEvent(openingWindow open: () -> Void) {
+        let wasOpen = mainWindowIsOpen
+        newEventWaitingForWindow = !wasOpen
+        open()
+        NSApp.activate(ignoringOtherApps: true)
+        if wasOpen { beginDraft() }
+    }
+
+    /// ⌘⌫. In a text field it stays what it always is, delete to the start of
+    /// the line; anywhere else in the window it asks to delete the event.
+    func deleteCommand() {
+        let key = NSApp.keyWindow
+        if let text = key?.firstResponder as? NSText, text.isEditable {
+            text.doCommand(by: #selector(NSText.deleteToBeginningOfLine(_:)))
+            return
+        }
+        // Not from a date popover, the colour panel or the New Event sheet.
+        guard key?.canBecomeMain == true, draft == nil, let id = selection else { return }
+        requestDelete(id)
     }
 
     func select(_ id: CountdownEvent.ID?) {
@@ -45,10 +156,49 @@ final class AppModel: ObservableObject {
 
     var nextEvent: CountdownEvent? { sortedEvents.first { !$0.isOver(at: now) } }
 
-    func add() {
-        let event = CountdownEvent()
+    /// Opens the "New Event" sheet with a fresh draft in a colour not yet in use.
+    func beginDraft() {
+        guard draft == nil else { return }
+        var event = CountdownEvent()
+        event.title = ""
+        let used = Set(events.map { $0.colorHex.uppercased() })
+        let palette = Stock.all.map(\.hex)
+        event.colorHex = palette.first { !used.contains($0) } ?? palette[events.count % palette.count]
+        // Counted from this moment, so a new countdown starts with nothing used up.
+        event.end = Calendar.current.date(byAdding: .month, value: 1, to: event.start) ?? event.end
+        event.start = Date()
+        draftSlotOffer = firstFreeSlot
+        event.slot = draftSlotOffer
+        lastDraft = event
+        draft = event
+    }
+
+    func commitDraft() {
+        guard var event = draft else { return }
+        event.title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !event.title.isEmpty else { return }
+        lastDraft = event
+        draft = nil
+        if let slot = event.slot, occupant(of: slot) != nil { event.slot = firstFreeSlot }
         events.append(event)
         selection = event.id
+    }
+
+    /// Falls back to the last draft so the sheet keeps its content while closing.
+    var draftBinding: Binding<CountdownEvent> {
+        Binding(
+            get: { self.draft ?? self.lastDraft },
+            set: { if self.draft != nil { self.draft = $0; self.lastDraft = $0 } })
+    }
+
+    // MARK: Widget slots
+
+    func occupant(of slot: Int) -> CountdownEvent? { events.first { $0.slot == slot } }
+
+    /// A slot no event is using, preferring one whose widget is already placed.
+    var firstFreeSlot: Int? {
+        let free = (1...CountdownEvent.slotCount).filter { occupant(of: $0) == nil }
+        return free.first { placedSlots.contains($0) } ?? free.first
     }
 
     func delete(_ id: CountdownEvent.ID) {
@@ -89,10 +239,11 @@ struct DayslatsApp: App {
         Window("Dayslats", id: "main") {
             ContentView()
                 .environmentObject(model)
-                .frame(minWidth: 900, minHeight: 660)
+                .frame(minWidth: 860, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1000, height: 840)
+        .defaultSize(width: 880, height: 720)
+        .commands { EventCommands(model: model) }
 
         MenuBarExtra {
             MenuContent().environmentObject(model)
@@ -103,6 +254,24 @@ struct DayslatsApp: App {
             } else {
                 Image(systemName: "hourglass")
             }
+        }
+    }
+}
+
+/// File menu: New Event (⌘N) and Delete Event (⌘⌫).
+struct EventCommands: Commands {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Event…") {
+                model.newEvent { openWindow(id: "main") }
+            }
+            .keyboardShortcut("n")
+            Button("Delete Event…") { model.deleteCommand() }
+                .keyboardShortcut(.delete)
+                .disabled(model.selection == nil || model.draft != nil)
         }
     }
 }
@@ -118,7 +287,7 @@ struct MenuContent: View {
                 model.select(event.id)
                 showWindow()
             } label: {
-                Label("\(event.title): \(h.value) \(h.unit)", systemImage: event.symbol)
+                Label("\(event.displayTitle): \(h.value) \(h.unit)", systemImage: event.symbol)
             }
         }
         if model.events.isEmpty {
@@ -126,9 +295,8 @@ struct MenuContent: View {
         }
         Divider()
         Button("Open Dayslats") { showWindow() }
-        Button("New Event") {
-            model.add()
-            showWindow()
+        Button("New Event…") {
+            model.newEvent { openWindow(id: "main") }
         }
         Divider()
         Button("Quit Dayslats") { NSApp.terminate(nil) }
@@ -142,8 +310,38 @@ struct MenuContent: View {
 }
 
 /// Development aid: `Dayslats --snapshot out.png [--dark]` opens the window with
-/// demo events, writes a picture of it and quits. Nothing is saved in this mode.
+/// demo events, writes a picture of it and quits. `Dayslats --demo` opens the
+/// same demo events and stays open. Add `--select=N` to select the Nth event,
+/// `--new` to show the New Event sheet, `--calendar` to open the end date's
+/// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
+/// slots or `--placed` to act as if the Slot 1 widget were on the desktop. A
+/// popover is a window of its own: add `--screen` to take the picture off the
+/// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
+    static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
+
+    /// `--calendar` opens the end date's calendar, to picture it.
+    static let opensCalendar = isDemo && CommandLine.arguments.contains("--calendar")
+
+    /// `--new` opens the New Event sheet.
+    static let opensNew = isDemo && CommandLine.arguments.contains("--new")
+
+    /// `--slots` opens the slot picker, to picture it.
+    static let opensSlots = isDemo && CommandLine.arguments.contains("--slots")
+
+    /// `--taken=N` gives the first N slots to demo events instead of only Slot 1.
+    static let takenSlots: Int = {
+        CommandLine.arguments.first { $0.hasPrefix("--taken=") }.flatMap { Int($0.dropFirst(8)) } ?? 1
+    }()
+
+    /// `--placed` pretends the Slot 1 widget is already on the desktop.
+    static let placedSlots: Set<Int> = CommandLine.arguments.contains("--placed") ? [1] : []
+
+    static let selectIndex: Int? = {
+        // One word, "--select=3": AppKit takes a bare "3" for a file to open.
+        CommandLine.arguments.first { $0.hasPrefix("--select=") }.flatMap { Int($0.dropFirst(9)) }
+    }()
+
     static let path: String? = {
         let args = CommandLine.arguments
         guard let index = args.firstIndex(of: "--snapshot"), index + 1 < args.count else { return nil }
@@ -166,24 +364,82 @@ enum Snapshot {
             make("New Year 2027", "sparkles", "#2346E8", .bar, left: 27, span: 365),
             make("Thesis deadline", "graduationcap.fill", "#F27B21", .dots, left: 42, span: 120),
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
-            make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 20),
+            make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 4),
         ]
-        events[3].slot = 1
+        // Thesis deadline first, as in the README's pictures.
+        for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
         return events
     }
 
+    /// The main window's content with any open popover drawn over it, since a
+    /// popover is a window of its own.
+    private static func picture() -> NSBitmapImageRep? {
+        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
+            let content = main.contentView
+        else { return nil }
+        var layers = [(view: content, frame: main.convertToScreen(content.convert(content.bounds, to: nil)))]
+        for window in NSApp.windows where window.isVisible && "\(type(of: window))".contains("Popover") {
+            if let view = window.contentView?.superview { layers.append((view, window.frame)) }
+        }
+        let canvas = layers[0].frame
+        let scale = main.backingScaleFactor
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(canvas.width * scale), pixelsHigh: Int(canvas.height * scale),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return nil }
+        // Sized before the context is made, so that drawing is in points.
+        rep.size = canvas.size
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        for (index, layer) in layers.enumerated() {
+            guard let piece = layer.view.bitmapImageRepForCachingDisplay(in: layer.view.bounds) else { continue }
+            layer.view.cacheDisplay(in: layer.view.bounds, to: piece)
+            if index > 0 {
+                let shadow = NSShadow()
+                shadow.shadowBlurRadius = 18
+                shadow.shadowOffset = NSSize(width: 0, height: -6)
+                shadow.shadowColor = NSColor.black.withAlphaComponent(0.28)
+                shadow.set()
+            }
+            piece.draw(in: layer.frame.offsetBy(dx: -canvas.minX, dy: -canvas.minY))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    /// `--screen` takes the picture off the screen instead, the only way to get
+    /// a popover with its real shape and shadow. The window has to be in front.
+    private static func photograph(to path: String) -> Bool {
+        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
+            let screen = NSScreen.screens.first
+        else { return false }
+        let frame = main.frame
+        let capture = Process()
+        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        capture.arguments = [
+            "-x", "-R",
+            "\(Int(frame.minX)),\(Int(screen.frame.height - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))",
+            path,
+        ]
+        try? capture.run()
+        capture.waitUntilExit()
+        return capture.terminationStatus == 0
+    }
+
     static func scheduleIfRequested() {
-        guard let path else { return }
-        if CommandLine.arguments.contains("--dark") {
+        if isDemo, CommandLine.arguments.contains("--dark") {
             DispatchQueue.main.async { NSApp.appearance = NSAppearance(named: .darkAqua) }
         }
+        guard let path else { return }
+        if CommandLine.arguments.contains("--screen") {
+            DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            guard let view = NSApp.windows
-                .first(where: { $0.isVisible && $0.frame.width > 400 })?.contentView,
-                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-            else { exit(1) }
-            view.cacheDisplay(in: view.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?
+            if CommandLine.arguments.contains("--screen") { exit(photograph(to: path) ? 0 : 1) }
+            guard let picture = picture() else { exit(1) }
+            try? picture.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: path))
             exit(0)
         }
