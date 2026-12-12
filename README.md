@@ -123,8 +123,9 @@ widget extension is sandboxed and has read-only access to that folder.
 For development, `Dayslats --snapshot out.png [--dark]` opens the window with demo
 events, writes a picture of it and quits without touching your saved events.
 `Dayslats --demo` opens the same demo events and stays open; add `--select=N`
-to select the Nth event, `--new` to show the New Event sheet or `--placed` to
-act as if the Slot 1 widget were already on the desktop.
+to select the Nth event, `--new` to show the New Event sheet, `--calendar` to
+open the end date's calendar or `--placed` to act as if the Slot 1 widget were
+already on the desktop.
 The window screenshots above are made this way; the card sheets come from
 `scripts/render-cards.swift`.
 

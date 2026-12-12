@@ -41,7 +41,7 @@ final class AppModel: ObservableObject {
         events = loaded
         let sorted = EventStore.sorted(loaded, at: Date())
         selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil } ?? sorted.first)?.id
-        newEventWaitingForWindow = Snapshot.isDemo && CommandLine.arguments.contains("--new")
+        newEventWaitingForWindow = Snapshot.opensNew
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
@@ -312,10 +312,16 @@ struct MenuContent: View {
 /// Development aid: `Dayslats --snapshot out.png [--dark]` opens the window with
 /// demo events, writes a picture of it and quits. `Dayslats --demo` opens the
 /// same demo events and stays open. Add `--select=N` to select the Nth event,
-/// `--new` to show the New Event sheet or `--placed` to act as if the Slot 1
-/// widget were on the desktop. Nothing is saved in either mode.
+/// `--new` to show the New Event sheet, `--calendar` to open the end date's
+/// calendar or `--placed` to act as if the Slot 1 widget were on the desktop. Nothing is saved in either mode.
 enum Snapshot {
     static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
+
+    /// `--calendar` opens the end date's calendar, to picture it.
+    static let opensCalendar = isDemo && CommandLine.arguments.contains("--calendar")
+
+    /// `--new` opens the New Event sheet.
+    static let opensNew = isDemo && CommandLine.arguments.contains("--new")
 
     /// `--placed` pretends the Slot 1 widget is already on the desktop.
     static let placedSlots: Set<Int> = CommandLine.arguments.contains("--placed") ? [1] : []
@@ -347,7 +353,7 @@ enum Snapshot {
             make("New Year 2027", "sparkles", "#2346E8", .bar, left: 27, span: 365),
             make("Thesis deadline", "graduationcap.fill", "#F27B21", .dots, left: 42, span: 120),
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
-            make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 20),
+            make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 4),
         ]
         events[3].slot = 1
         return events

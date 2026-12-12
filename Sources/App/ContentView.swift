@@ -576,12 +576,14 @@ struct DateFields: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            DateButton(label: "Start date", date: start, range: Date.distantPast...Date.distantFuture)
+            DateButton(label: "Start date", date: start, earliest: nil, event: event)
             Image(systemName: "arrow.right")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            DateButton(label: "End date", date: $event.end, range: Self.dayAfter(event.start)...Date.distantFuture)
+            DateButton(
+                label: "End date", date: $event.end, earliest: Self.dayAfter(event.start), event: event,
+                startsOpen: Snapshot.opensCalendar && !Snapshot.opensNew)
             Text(event.spanDays == 1 ? "1 day in total" : "\(event.spanDays) days in total")
                 .font(Face.text(12))
                 .foregroundStyle(.secondary)
@@ -610,9 +612,25 @@ struct DateFields: View {
 struct DateButton: View {
     let label: String
     @Binding var date: Date
-    let range: ClosedRange<Date>
+    /// Days before this one cannot be chosen.
+    let earliest: Date?
+    /// The event's colour, for the chosen day, and the type colour that reads on it.
+    let tint: Color
+    let onTint: Color
     // Written without the @State attribute: its macro needs full Xcode to compile.
-    private let open = State(initialValue: false)
+    private let open: State<Bool>
+
+    init(
+        label: String, date: Binding<Date>, earliest: Date?, event: CountdownEvent,
+        startsOpen: Bool = false
+    ) {
+        self.label = label
+        _date = date
+        self.earliest = earliest
+        tint = event.surface
+        onTint = event.onSurface
+        open = State(initialValue: startsOpen)
+    }
 
     var body: some View {
         Button {
@@ -639,10 +657,9 @@ struct DateButton: View {
         .accessibilityLabel(label)
         .accessibilityValue(date.formatted(date: .long, time: .omitted))
         .popover(isPresented: open.projectedValue, arrowEdge: .bottom) {
-            DatePicker(label, selection: $date, in: range, displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-                .padding(12)
+            MonthCalendar(date: $date, earliest: earliest, tint: tint, onTint: onTint) {
+                open.wrappedValue = false
+            }
         }
     }
 }
@@ -892,7 +909,9 @@ struct NewEventSheet: View {
                 Text("When is it?")
                     .font(Face.title(13))
                 HStack(spacing: 6) {
-                    DateButton(label: "End date", date: $event.end, range: DateFields.dayAfter(event.start)...Date.distantFuture)
+                    DateButton(
+                        label: "End date", date: $event.end, earliest: DateFields.dayAfter(event.start),
+                        event: event, startsOpen: Snapshot.opensCalendar)
                     Spacer(minLength: 8)
                     quick("1 week", DateComponents(day: 7))
                     quick("1 month", DateComponents(month: 1))
