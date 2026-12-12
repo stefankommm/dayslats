@@ -426,6 +426,7 @@ struct DesktopDock: View {
     let event: CountdownEvent
     // Written without the @State attribute: its macro needs full Xcode to compile.
     private let stepsReopened = State(initialValue: false)
+    private let picking = State(initialValue: Snapshot.opensSlots)
 
     var body: some View {
         if let slot = event.slot {
@@ -458,19 +459,22 @@ struct DesktopDock: View {
                     .help("Shows this event in the widget named Slot \(free)")
             } else {
                 // Every slot is taken: ask which event to take off its widget.
-                Menu("Set Up Widget") {
-                    Section("All four widgets are in use. Replace:") {
-                        ForEach(1...CountdownEvent.slotCount, id: \.self) { slot in
-                            Button("Slot \(slot): “\(model.occupant(of: slot)?.displayTitle ?? "")”") {
-                                model.assign(slot: slot, to: event.id)
-                            }
-                        }
+                Button("Set Up Widget") { picking.wrappedValue = true }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
+                        picker("Choose a widget")
                     }
-                }
-                .menuStyle(.borderedButton)
-                .controlSize(.large)
-                .fixedSize()
             }
+        }
+    }
+
+    private func picker(_ title: String) -> some View {
+        SlotPicker(model: model, event: event, title: title) { slot in
+            stepsReopened.wrappedValue = false
+            model.assign(slot: slot, to: event.id)
+        } close: {
+            picking.wrappedValue = false
         }
     }
 
@@ -510,36 +514,21 @@ struct DesktopDock: View {
                     .padding(.leading, 2)
                 }
                 Spacer(minLength: 8)
-                Menu("Change") {
-                    Section("Show this event in") {
-                        ForEach(1...CountdownEvent.slotCount, id: \.self) { number in
-                            Button {
-                                stepsReopened.wrappedValue = false
-                                model.assign(slot: number, to: event.id)
-                            } label: {
-                                if number == slot {
-                                    Label("The “Slot \(number)” widget", systemImage: "checkmark")
-                                } else if let occupant = model.occupant(of: number) {
-                                    Text("The “Slot \(number)” widget, replacing “\(occupant.displayTitle)”")
-                                } else {
-                                    Text("The “Slot \(number)” widget")
-                                }
-                            }
-                            .disabled(number == slot)
-                        }
+                DockButton(label: "Change", chevron: true, held: picking.wrappedValue) { picking.wrappedValue = true }
+                    .help("Show this event in a different slot widget")
+                    .accessibilityLabel("Change widget")
+                    .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
+                        picker("Move to widget")
                     }
-                }
-                .menuStyle(.borderedButton)
-                .fixedSize()
-                .help("Show this event in a different slot widget")
-                .accessibilityLabel("Change widget")
-                Button("Remove") {
+                DockButton(label: "Remove", quiet: true) {
                     stepsReopened.wrappedValue = false
                     model.assign(slot: nil, to: event.id)
                 }
-                    .help("Take this event off its widget")
-                    .accessibilityLabel("Remove from widget")
+                .help("Take this event off its widget")
+                .accessibilityLabel("Remove from widget")
             }
+            // The buttons are taller than the line of type they sit on.
+            .padding(.vertical, -3)
 
             if !placed || stepsReopened.wrappedValue {
                 HStack(alignment: .top, spacing: 14) {

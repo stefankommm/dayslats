@@ -313,7 +313,10 @@ struct MenuContent: View {
 /// demo events, writes a picture of it and quits. `Dayslats --demo` opens the
 /// same demo events and stays open. Add `--select=N` to select the Nth event,
 /// `--new` to show the New Event sheet, `--calendar` to open the end date's
-/// calendar or `--placed` to act as if the Slot 1 widget were on the desktop. Nothing is saved in either mode.
+/// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
+/// slots or `--placed` to act as if the Slot 1 widget were on the desktop. A
+/// popover is a window of its own: add `--screen` to take the picture off the
+/// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
     static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
 
@@ -322,6 +325,14 @@ enum Snapshot {
 
     /// `--new` opens the New Event sheet.
     static let opensNew = isDemo && CommandLine.arguments.contains("--new")
+
+    /// `--slots` opens the slot picker, to picture it.
+    static let opensSlots = isDemo && CommandLine.arguments.contains("--slots")
+
+    /// `--taken=N` gives the first N slots to demo events instead of only Slot 1.
+    static let takenSlots: Int = {
+        CommandLine.arguments.first { $0.hasPrefix("--taken=") }.flatMap { Int($0.dropFirst(8)) } ?? 1
+    }()
 
     /// `--placed` pretends the Slot 1 widget is already on the desktop.
     static let placedSlots: Set<Int> = CommandLine.arguments.contains("--placed") ? [1] : []
@@ -355,8 +366,66 @@ enum Snapshot {
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
             make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 4),
         ]
-        events[3].slot = 1
+        // Thesis deadline first, as in the README's pictures.
+        for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
         return events
+    }
+
+    /// The main window's content with any open popover drawn over it, since a
+    /// popover is a window of its own.
+    private static func picture() -> NSBitmapImageRep? {
+        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
+            let content = main.contentView
+        else { return nil }
+        var layers = [(view: content, frame: main.convertToScreen(content.convert(content.bounds, to: nil)))]
+        for window in NSApp.windows where window.isVisible && "\(type(of: window))".contains("Popover") {
+            if let view = window.contentView?.superview { layers.append((view, window.frame)) }
+        }
+        let canvas = layers[0].frame
+        let scale = main.backingScaleFactor
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(canvas.width * scale), pixelsHigh: Int(canvas.height * scale),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return nil }
+        // Sized before the context is made, so that drawing is in points.
+        rep.size = canvas.size
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        for (index, layer) in layers.enumerated() {
+            guard let piece = layer.view.bitmapImageRepForCachingDisplay(in: layer.view.bounds) else { continue }
+            layer.view.cacheDisplay(in: layer.view.bounds, to: piece)
+            if index > 0 {
+                let shadow = NSShadow()
+                shadow.shadowBlurRadius = 18
+                shadow.shadowOffset = NSSize(width: 0, height: -6)
+                shadow.shadowColor = NSColor.black.withAlphaComponent(0.28)
+                shadow.set()
+            }
+            piece.draw(in: layer.frame.offsetBy(dx: -canvas.minX, dy: -canvas.minY))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    /// `--screen` takes the picture off the screen instead, the only way to get
+    /// a popover with its real shape and shadow. The window has to be in front.
+    private static func photograph(to path: String) -> Bool {
+        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
+            let screen = NSScreen.screens.first
+        else { return false }
+        let frame = main.frame
+        let capture = Process()
+        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        capture.arguments = [
+            "-x", "-R",
+            "\(Int(frame.minX)),\(Int(screen.frame.height - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))",
+            path,
+        ]
+        try? capture.run()
+        capture.waitUntilExit()
+        return capture.terminationStatus == 0
     }
 
     static func scheduleIfRequested() {
@@ -364,13 +433,13 @@ enum Snapshot {
             DispatchQueue.main.async { NSApp.appearance = NSAppearance(named: .darkAqua) }
         }
         guard let path else { return }
+        if CommandLine.arguments.contains("--screen") {
+            DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            guard let view = NSApp.windows
-                .first(where: { $0.isVisible && $0.frame.width > 400 })?.contentView,
-                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-            else { exit(1) }
-            view.cacheDisplay(in: view.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?
+            if CommandLine.arguments.contains("--screen") { exit(photograph(to: path) ? 0 : 1) }
+            guard let picture = picture() else { exit(1) }
+            try? picture.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: path))
             exit(0)
         }
