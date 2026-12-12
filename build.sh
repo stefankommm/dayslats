@@ -2,12 +2,14 @@
 # Builds Dayslats.app (with its widget extension) using only the Command Line Tools.
 #   ./build.sh            build into ./build/Dayslats.app
 #   ./build.sh install    build, copy to /Applications and launch
+#   ./build.sh dmg        build, then pack ./build/Dayslats.dmg (needs python3)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 TARGET="arm64-apple-macos14.0"
 APP="build/Dayslats.app"
 APPEX="$APP/Contents/PlugIns/DayslatsWidget.appex"
+DMGBUILD_VERSION="2.0.0"
 SWIFT_FLAGS=(-O -swift-version 5 -parse-as-library -target "$TARGET")
 
 rm -rf build
@@ -48,4 +50,26 @@ if [ "${1:-}" = "install" ]; then
   rm -rf /Applications/Dayslats.app
   cp -R "$APP" /Applications/Dayslats.app
   open /Applications/Dayslats.app
+fi
+
+if [ "${1:-}" = "dmg" ]; then
+  echo "==> Disk image background"
+  swiftc "${SWIFT_FLAGS[@]}" \
+    Sources/Shared/*.swift scripts/render-dmg-background.swift -o build/render-dmg-background
+  build/render-dmg-background build/dmg-background.png build/dmg-background@2x.png
+  # One TIFF holding both sizes, so the picture is sharp on Retina displays.
+  tiffutil -cathidpicheck build/dmg-background.png build/dmg-background@2x.png \
+    -out build/dmg-background.tiff >/dev/null
+
+  echo "==> Disk image"
+  # dmgbuild writes the window layout straight into the image. Unlike
+  # scripting Finder, that also works on a build server with no desktop.
+  python3 -m venv build/dmg-venv
+  build/dmg-venv/bin/pip install --quiet --disable-pip-version-check "dmgbuild==$DMGBUILD_VERSION"
+  build/dmg-venv/bin/dmgbuild -s scripts/dmg-settings.py \
+    -D app="$APP" \
+    -D icon="$APP/Contents/Resources/AppIcon.icns" \
+    -D background=build/dmg-background.tiff \
+    Dayslats build/Dayslats.dmg >/dev/null
+  echo "Built build/Dayslats.dmg"
 fi
