@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-// The window is two columns under a hidden title bar: a sidebar of event
-// strips, and a detail pane whose top half is a "stage" in the event's colour.
+// The window is two columns under a hidden title bar: a quiet sidebar of
+// events, and a studio for the selected one. The studio leads with the real
+// small and medium widgets, so what you edit is what lands on the desktop.
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
@@ -10,17 +11,69 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 0) {
             Sidebar()
-            Divider()
             Group {
                 if let id = model.selection, let binding = model.binding(for: id) {
-                    Detail(event: binding)
+                    Studio(event: binding)
+                        .id(id)
                 } else {
                     EmptyState()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .textBackgroundColor))
         }
         .ignoresSafeArea(.container, edges: .top)
+        .background(WindowChrome())
+        .onAppear { model.windowAppeared() }
+        .onDisappear { model.windowClosed() }
+        .sheet(isPresented: Binding(
+            get: { model.draft != nil }, set: { if !$0 { model.draft = nil } })
+        ) {
+            NewEventSheet(event: model.draftBinding)
+        }
+        .confirmationDialog(
+            "Delete “\(model.pendingDeleteTitle)”?",
+            isPresented: Binding(
+                get: { model.pendingDelete != nil }, set: { if !$0 { model.pendingDelete = nil } })
+        ) {
+            Button("Delete Event", role: .destructive) {
+                if let id = model.pendingDelete { model.delete(id) }
+                model.pendingDelete = nil
+            }
+        } message: {
+            Text("This removes it from Dayslats and from any widget showing it.")
+        }
+    }
+}
+
+/// Removes the hairline macOS draws under the (hidden) title bar, which would
+/// otherwise cut across the sidebar and the studio.
+struct WindowChrome: NSViewRepresentable {
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.titlebarSeparatorStyle = .none
+            window?.titlebarAppearsTransparent = true
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
+}
+
+/// A hairline that keeps a coloured shape defined when its colour is close to
+/// the background: Fog in light mode, Ink in dark mode.
+private struct Hairline<S: InsettableShape>: ViewModifier {
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content.overlay(shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+    }
+}
+
+extension View {
+    fileprivate func hairline<S: InsettableShape>(_ shape: S) -> some View {
+        modifier(Hairline(shape: shape))
     }
 }
 
@@ -29,14 +82,24 @@ struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("Nothing to count down to yet")
+            HStack(spacing: 4) {
+                ForEach(0..<9, id: \.self) { index in
+                    Rectangle()
+                        .frame(width: 7, height: 44)
+                        .opacity(index < 6 ? 0.8 : 0.2)
+                }
+            }
+            .padding(.bottom, 10)
+            .accessibilityHidden(true)
+            Text("What are you looking forward to?")
                 .font(Face.title(20))
-            Text("Add a deadline, a trip or a birthday and watch the days go.")
+            Text("Add a launch, a trip or a birthday and count the days.")
                 .font(Face.text(13))
                 .foregroundStyle(.secondary)
-            Button("New event") { model.add() }
+            Button("New Event…") { model.beginDraft() }
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
+                .padding(.top, 4)
         }
         .padding(40)
     }
@@ -57,21 +120,29 @@ struct Sidebar: View {
             HStack {
                 Spacer()
                 Button {
-                    model.add()
+                    model.beginDraft()
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("New Event")
+                            .font(Face.title(12))
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Color.primary.opacity(0.07))
+                    .clipShape(Capsule())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut("n")
                 .help("New event (⌘N)")
-                .accessibilityLabel("New event")
             }
             .padding(.horizontal, 12)
-            .frame(height: 52)
+            // Centred on the traffic lights.
+            .frame(height: 32)
+            .padding(.bottom, 12)
 
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     rows(upcoming)
@@ -79,284 +150,214 @@ struct Sidebar: View {
                         Text("Finished")
                             .font(Face.text(11))
                             .foregroundStyle(.secondary)
-                            .padding(.leading, 6)
-                            .padding(.top, 14)
+                            .padding(.leading, 8)
+                            .padding(.top, 16)
                             .padding(.bottom, 4)
                         rows(finished)
                     }
                 }
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 10)
                 .padding(.bottom, 12)
             }
+            // Arrow keys can move the selection past the visible rows.
+            .onChange(of: model.selection) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+            // A new end date can move the selected row somewhere else in the list.
+            .onChange(of: model.sortedEvents.map(\.id)) { _, _ in
+                if let id = model.selection { proxy.scrollTo(id) }
+            }
+            }
         }
-        .frame(width: 250)
-        .background(.regularMaterial)
+        .frame(width: 236)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+        }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.upArrow) { model.moveSelection(by: -1); return .handled }
         .onKeyPress(.downArrow) { model.moveSelection(by: 1); return .handled }
         .onAppear { focused = true }
+        .onChange(of: model.sidebarFocusRequests) { _, _ in focused = true }
     }
 
     private func rows(_ events: [CountdownEvent]) -> some View {
         ForEach(events) { event in
             Button {
                 model.select(event.id)
+                focused = true
             } label: {
-                SidebarStrip(event: event, now: model.now, selected: model.selection == event.id)
+                SidebarRow(event: event, now: model.now, selected: model.selection == event.id)
             }
             .buttonStyle(.plain)
             .contextMenu {
-                Button("Delete event", role: .destructive) { model.delete(event.id) }
+                Button("Delete Event…", role: .destructive) { model.requestDelete(event.id) }
             }
+            .id(event.id)
             .accessibilityAddTraits(model.selection == event.id ? .isSelected : [])
         }
     }
 }
 
-/// A sidebar entry. The strip is the event's progress bar: the part of the
-/// span still ahead is dimmed. The selected strip gets an outline.
-struct SidebarStrip: View {
+/// A sidebar entry: the event's colour and icon as a tile, its name and end
+/// date, and the days left in the numeral face.
+struct SidebarRow: View {
     let event: CountdownEvent
     let now: Date
     let selected: Bool
 
     var body: some View {
         let h = event.headline(at: now)
-        HStack(spacing: 9) {
+        let over = event.isOver(at: now)
+        HStack(spacing: 10) {
             Image(systemName: event.symbol)
-                .font(.system(size: 12, weight: .bold))
-                .frame(width: 18)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(event.title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(event.onSurface)
+                .frame(width: 30, height: 30)
+                .background(event.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .opacity(over ? 0.55 : 1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(event.displayTitle)
                     .font(Face.title(13))
                     .lineLimit(1)
-                Text("\(event.isOver(at: now) ? "Ended" : "Ends") \(event.end.formatted(date: .abbreviated, time: .omitted))")
+                Text(subtitle)
                     .font(Face.text(10.5))
-                    .opacity(0.8)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
-            Text(h.value)
-                .font(Face.numeral(28))
-                .padding(.bottom, -6)
-                .lineLimit(1)
-                .contentTransition(.numericText())
-        }
-        .foregroundStyle(event.onSurface)
-        .padding(.horizontal, 11)
-        .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
-        .background {
-            GeometryReader { geo in
-                ZStack(alignment: .trailing) {
-                    event.surface
-                    (event.surfaceIsLight ? Color.white.opacity(0.5) : Color.black.opacity(0.34))
-                        .frame(width: geo.size.width * (1 - event.progress(at: now)))
+            if over {
+                Text(h.value == "Done" ? "Done" : "\(h.value)d ago")
+                    .font(Face.text(11))
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack(alignment: .center, spacing: 2) {
+                    Text(h.value)
+                        .font(Face.numeral(25))
+                        .padding(.bottom, -6)
+                        .contentTransition(.numericText())
+                    Text(h.unit.hasPrefix("hour") ? "h" : "d")
+                        .font(Face.text(11))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 5)
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .padding(3)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary, lineWidth: selected ? 2 : 0))
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.primary.opacity(selected ? 0.09 : 0)))
         .contentShape(Rectangle())
     }
+
+    private var subtitle: String {
+        let date = event.end.formatted(date: .abbreviated, time: .omitted)
+        guard let slot = event.slot else { return date }
+        return "\(date) · Slot \(slot)"
+    }
 }
 
-// MARK: Detail
+// MARK: Studio
 
-struct Detail: View {
+/// Everything about one event: its name, its widgets, and the few controls
+/// that shape them.
+struct Studio: View {
     @EnvironmentObject private var model: AppModel
     @Binding var event: CountdownEvent
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Stage(event: event, now: model.now)
-            Controls(event: $event)
-        }
-    }
-}
-
-/// The top of the detail pane: the selected event at full size in its own
-/// colour, with one slat for each day of its span.
-struct Stage: View {
-    let event: CountdownEvent
-    let now: Date
-
-    var body: some View {
-        let h = event.headline(at: now)
-        let percent = Int((event.progress(at: now) * 100).rounded())
-
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: event.symbol)
-                    .font(.system(size: 18, weight: .bold))
-                Text(event.title.isEmpty ? "Untitled event" : event.title)
-                    .font(Face.title(24))
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
-                Text(h.value)
-                    .font(Face.numeral(136))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .contentTransition(.numericText())
-                Text(h.unit)
-                    .font(Face.text(18))
-                    .opacity(0.85)
-                Spacer(minLength: 0)
-                Text("\(percent)% gone")
-                    .font(Face.text(14))
-                    .opacity(0.85)
-                    .contentTransition(.numericText())
-            }
-            .padding(.bottom, -136 * 0.2)
-
-            DaySlats(event: event, now: now)
-                .frame(height: 36)
-                .padding(.top, 16)
-
-            HStack {
-                Text(event.start.formatted(date: .abbreviated, time: .omitted))
-                Spacer()
-                Text(event.end.formatted(date: .abbreviated, time: .omitted))
-            }
-            .font(Face.text(12))
-            .opacity(0.85)
-            .padding(.top, 8)
-        }
-        .foregroundStyle(event.onSurface)
-        .tint(event.onSurface)
-        .padding(.horizontal, 32)
-        .padding(.top, 30)
-        .padding(.bottom, 22)
-        .frame(height: 290)
-        .background(event.surface)
-        .animation(.smooth(duration: 0.35), value: event.colorHex)
-    }
-}
-
-/// One slat per day of the event's span (thinned out when the span is long).
-struct DaySlats: View {
-    let event: CountdownEvent
-    let now: Date
-
-    var body: some View {
-        let days = Calendar.current.dateComponents([.day], from: event.start, to: event.end).day ?? 0
-        let count = max(2, min(150, days))
-        let filled = Int((event.progress(at: now) * Double(count)).rounded(.down))
-        HStack(spacing: count > 90 ? 1.5 : 2.5) {
-            ForEach(0..<count, id: \.self) { index in
-                Rectangle().opacity(index < filled ? 1 : 0.28)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("\(Int((event.progress(at: now) * 100).rounded())) percent of the time has passed")
-    }
-}
-
-// MARK: Controls
-
-/// The editor: a standard macOS grouped form, as in System Settings.
-struct Controls: View {
-    @EnvironmentObject private var model: AppModel
-    @Binding var event: CountdownEvent
+    @FocusState private var nameFocused: Bool
     // Written without the @State attribute: its macro needs full Xcode to compile.
-    private let confirmingDelete = State(initialValue: false)
+    private let nameHovered = State(initialValue: false)
 
-    private static let symbols: [(symbol: String, name: String)] = [
-        ("flag.checkered", "Finish flag"), ("sparkles", "Sparkles"),
-        ("graduationcap.fill", "Graduation"), ("airplane", "Plane"), ("gift.fill", "Gift"),
-        ("birthday.cake.fill", "Cake"), ("heart.fill", "Heart"), ("briefcase.fill", "Work"),
-        ("calendar", "Calendar"), ("book.fill", "Book"), ("figure.run", "Run"),
-        ("house.fill", "Home"), ("star.fill", "Star"), ("trophy.fill", "Trophy"),
-        ("hammer.fill", "Build"), ("shippingbox.fill", "Delivery"), ("sun.max.fill", "Sun"),
-        ("snowflake", "Snow"), ("leaf.fill", "Leaf"), ("music.note", "Music"),
-        ("gamecontroller.fill", "Game"), ("cart.fill", "Shopping"),
-        ("banknote.fill", "Money"), ("hourglass", "Hourglass"),
-    ]
+    static let width: CGFloat = 560
+    static let labelWidth: CGFloat = 64
 
     var body: some View {
-        Form {
-            Section {
-                TextField("Name", text: $event.title, prompt: Text("Event name"))
-                DatePicker("Starts", selection: $event.start, displayedComponents: .date)
-                DatePicker("Ends", selection: $event.end, displayedComponents: .date)
-            } footer: {
-                Text(spanSummary)
-                    .foregroundStyle(event.end > event.start ? Color.secondary : Color.red)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                Group {
+                    WidgetTray(event: $event)
+                    VStack(alignment: .leading, spacing: 18) {
+                        row("Dates") { DateFields(event: $event) }
+                        row("Style", alignment: .top) { StylePicker(event: $event, now: model.now) }
+                        row("Colour") { SwatchPicker(colorHex: $event.colorHex) }
+                        row("Icon", alignment: .top) { IconPicker(event: $event) }
+                    }
+                }
+                // Clicking a control ends a name edit, so the arrow keys go
+                // back to the list instead of staying in the text field.
+                .simultaneousGesture(TapGesture().onEnded {
+                    if nameFocused { model.sidebarFocusRequests += 1 }
+                })
             }
-
-            Section("Appearance") {
-                Picker("Style", selection: $event.style) {
-                    ForEach(CardStyle.allCases) { style in
-                        Text(style.label).tag(style)
-                    }
-                }
-                .pickerStyle(.segmented)
-                LabeledContent("Colour") {
-                    SwatchPicker(colorHex: $event.colorHex)
-                }
-                Picker("Icon", selection: $event.symbol) {
-                    ForEach(Self.symbols, id: \.symbol) { item in
-                        Label(item.name, systemImage: item.symbol).tag(item.symbol)
-                    }
-                }
-            }
-
-            Section {
-                Picker("Slot", selection: slotBinding) {
-                    Text("None").tag(Int?.none)
-                    ForEach(1...CountdownEvent.slotCount, id: \.self) { slot in
-                        Text("Slot \(slot)").tag(Int?.some(slot))
-                    }
-                }
-                LabeledContent("Preview") {
-                    HStack(spacing: 12) {
-                        CardTile(event: event, now: model.now)
-                        CardTile(event: event, now: model.now, wide: true)
-                    }
-                    .padding(.vertical, 6)
-                }
-            } header: {
-                Text("Widget")
-            } footer: {
-                Text("A slot widget shows whichever event you put in that slot.")
-            }
-
-            Section {
-                HStack {
-                    Spacer()
-                    Button("Delete Event…", role: .destructive) {
-                        confirmingDelete.wrappedValue = true
-                    }
-                    .confirmationDialog(
-                        "Delete “\(event.title)”?", isPresented: confirmingDelete.projectedValue
-                    ) {
-                        Button("Delete Event", role: .destructive) { model.delete(event.id) }
-                    } message: {
-                        Text("This removes it from Dayslats and from any widget showing it.")
-                    }
-                }
-            }
+            .frame(width: Self.width)
+            .padding(.horizontal, 28)
+            .padding(.top, 20)
+            .padding(.bottom, 28)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
     }
 
-    private var spanSummary: String {
-        guard event.end > event.start else { return "Set the end after the start." }
-        let days = Calendar.current.dateComponents([.day], from: event.start, to: event.end).day ?? 0
-        if days < 1 { return "Less than a day from start to end." }
-        return days == 1 ? "1 day from start to end." : "\(days) days from start to end."
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: event.symbol)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(event.onSurface)
+                .frame(width: 38, height: 38)
+                .background(event.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .hairline(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
+            TextField("Event name", text: $event.title, prompt: Text("Event name"))
+                .textFieldStyle(.plain)
+                .font(Face.title(24))
+                .focused($nameFocused)
+                .padding(.horizontal, 8)
+                .frame(height: 38)
+                // A field shows up under the pointer, so the name reads as editable.
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.primary.opacity(nameFocused ? 0.06 : nameHovered.wrappedValue ? 0.045 : 0)))
+                .padding(.leading, -8)
+                .onHover { nameHovered.wrappedValue = $0 }
+                // Return or Escape ends the edit and gives the arrow keys back to the list.
+                .onSubmit { model.sidebarFocusRequests += 1 }
+                .onExitCommand { model.sidebarFocusRequests += 1 }
+                .help("Click to rename")
+                .accessibilityLabel("Event name")
+            Button {
+                model.requestDelete(event.id)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Delete event (⌘⌫)")
+            .accessibilityLabel("Delete event")
+        }
     }
 
-    private var slotBinding: Binding<Int?> {
-        Binding(get: { event.slot }, set: { model.assign(slot: $0, to: event.id) })
+    private func row<Content: View>(
+        _ label: String, alignment: VerticalAlignment = .center,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(alignment: alignment, spacing: 0) {
+            Text(label)
+                .font(Face.text(12))
+                .foregroundStyle(.secondary)
+                .frame(width: Self.labelWidth, alignment: .leading)
+                .padding(.top, alignment == .top ? 3 : 0)
+            content()
+            Spacer(minLength: 0)
+        }
     }
 }
 
@@ -367,20 +368,401 @@ struct CardTile: View {
     var wide = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         EventCard(event: event, now: now, wide: wide)
             .padding(16)
             .frame(width: wide ? 344 : 164, height: 164)
             .background(EventSurface(event: event, now: now))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(shape)
+            .hairline(shape)
     }
 }
 
-/// Preset colours as a row of dots, like the accent colours in System Settings.
+// MARK: Widgets and the desktop
+
+/// The two widget sizes at real size, and under them the way onto the desktop.
+struct WidgetTray: View {
+    @EnvironmentObject private var model: AppModel
+    @Binding var event: CountdownEvent
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                preview(wide: false, caption: "Small widget")
+                preview(wide: true, caption: "Medium widget")
+            }
+            .padding(.top, 20)
+            .padding(.bottom, 12)
+
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+
+            DesktopDock(event: event)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Color.primary.opacity(0.045))
+        .clipShape(shape)
+        .hairline(shape)
+        .animation(.snappy(duration: 0.25), value: event.slot)
+        .animation(.snappy(duration: 0.25), value: model.placedSlots)
+    }
+
+    private func preview(wide: Bool, caption: String) -> some View {
+        VStack(spacing: 7) {
+            CardTile(event: event, now: model.now, wide: wide)
+            Text(caption)
+                .font(Face.text(11))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Gives the event one of the numbered slot widgets and says, in three steps,
+/// how to get that widget onto the desktop.
+struct DesktopDock: View {
+    @EnvironmentObject private var model: AppModel
+    let event: CountdownEvent
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    private let stepsReopened = State(initialValue: false)
+
+    var body: some View {
+        if let slot = event.slot {
+            pinned(slot)
+        } else {
+            unpinned
+        }
+    }
+
+    private var unpinned: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "macwindow.badge.plus")
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(.secondary)
+                .frame(width: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Put this countdown on your desktop")
+                    .font(Face.title(13))
+                Text(unpinnedHint)
+                    .font(Face.text(11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if let free = model.firstFreeSlot {
+                Button("Set Up Widget") { model.assign(slot: free, to: event.id) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .help("Shows this event in the widget named Slot \(free)")
+            } else {
+                // Every slot is taken: ask which event to take off its widget.
+                Menu("Set Up Widget") {
+                    Section("All four widgets are in use. Replace:") {
+                        ForEach(1...CountdownEvent.slotCount, id: \.self) { slot in
+                            Button("Slot \(slot): “\(model.occupant(of: slot)?.displayTitle ?? "")”") {
+                                model.assign(slot: slot, to: event.id)
+                            }
+                        }
+                    }
+                }
+                .menuStyle(.borderedButton)
+                .controlSize(.large)
+                .fixedSize()
+            }
+        }
+    }
+
+    /// What "Set Up Widget" will lead to: straight onto a widget that is already
+    /// out and empty, or to the steps for dragging one out.
+    private var unpinnedHint: LocalizedStringKey {
+        if let free = model.firstFreeSlot, model.placedSlots.contains(free) {
+            return "Your **Slot \(free)** widget is empty and will show it straight away."
+        }
+        if model.firstFreeSlot == nil {
+            return "All four slot widgets are in use. Choose one to show this event instead."
+        }
+        return "Give it a widget of its own to drag out of the macOS widget gallery. The **Next up** and **All events** widgets fill themselves in."
+    }
+
+    private func pinned(_ slot: Int) -> some View {
+        // WidgetKit says whether this slot's widget is out on the desktop or in
+        // Notification Centre. Until it is, the steps to put it there stay up.
+        let placed = model.placedSlots.contains(slot)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: placed ? "checkmark.circle.fill" : "macwindow.badge.plus")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(placed ? Color.green : Color.secondary)
+                    .accessibilityHidden(true)
+                Text(placed
+                    ? "Showing in your “Slot \(slot)” widget"
+                    : "Add the “Slot \(slot)” widget to your desktop")
+                    .font(Face.title(13))
+                if placed {
+                    // The widget may sit in Notification Centre, or a second copy may be wanted.
+                    Button(stepsReopened.wrappedValue ? "Hide steps" : "How to add it") {
+                        stepsReopened.wrappedValue.toggle()
+                    }
+                    .buttonStyle(.link)
+                    .font(Face.text(11.5))
+                    .padding(.leading, 2)
+                }
+                Spacer(minLength: 8)
+                Menu("Change") {
+                    Section("Show this event in") {
+                        ForEach(1...CountdownEvent.slotCount, id: \.self) { number in
+                            Button {
+                                stepsReopened.wrappedValue = false
+                                model.assign(slot: number, to: event.id)
+                            } label: {
+                                if number == slot {
+                                    Label("The “Slot \(number)” widget", systemImage: "checkmark")
+                                } else if let occupant = model.occupant(of: number) {
+                                    Text("The “Slot \(number)” widget, replacing “\(occupant.displayTitle)”")
+                                } else {
+                                    Text("The “Slot \(number)” widget")
+                                }
+                            }
+                            .disabled(number == slot)
+                        }
+                    }
+                }
+                .menuStyle(.borderedButton)
+                .fixedSize()
+                .help("Show this event in a different slot widget")
+                .accessibilityLabel("Change widget")
+                Button("Remove") {
+                    stepsReopened.wrappedValue = false
+                    model.assign(slot: nil, to: event.id)
+                }
+                    .help("Take this event off its widget")
+                    .accessibilityLabel("Remove from widget")
+            }
+
+            if !placed || stepsReopened.wrappedValue {
+                HStack(alignment: .top, spacing: 14) {
+                    step(1, "Right-click the desktop and choose **Edit Widgets**.")
+                    step(2, "Search for **Dayslats** in the widget gallery.")
+                    step(3, "Drag the **Slot \(slot)** widget onto the desktop.")
+                }
+            }
+        }
+    }
+
+    private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text("\(number)")
+                .font(Face.numeral(30))
+                .padding(.bottom, -8)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(Face.text(11.5))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Controls
+
+/// Start and end dates. Moving the start past the end pushes the end along,
+/// so the span can never be empty.
+struct DateFields: View {
+    @Binding var event: CountdownEvent
+
+    var body: some View {
+        HStack(spacing: 8) {
+            DateButton(label: "Start date", date: start, range: Date.distantPast...Date.distantFuture)
+            Image(systemName: "arrow.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            DateButton(label: "End date", date: $event.end, range: Self.dayAfter(event.start)...Date.distantFuture)
+            Text(event.spanDays == 1 ? "1 day in total" : "\(event.spanDays) days in total")
+                .font(Face.text(12))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 8)
+        }
+    }
+
+    private var start: Binding<Date> {
+        Binding(
+            get: { event.start },
+            set: { newValue in
+                event.start = newValue
+                if event.end < Self.dayAfter(newValue) { event.end = Self.dayAfter(newValue) }
+            })
+    }
+
+    /// Midnight after the given moment: the earliest an event starting then can end.
+    static func dayAfter(_ date: Date) -> Date {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: date)
+        return calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+    }
+}
+
+/// A date shown in words. Clicking it opens a month calendar.
+struct DateButton: View {
+    let label: String
+    @Binding var date: Date
+    let range: ClosedRange<Date>
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    private let open = State(initialValue: false)
+
+    var body: some View {
+        Button {
+            open.wrappedValue = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text(date.formatted(date: .abbreviated, time: .omitted))
+                    .font(Face.title(12.5))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Color.primary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Change the \(label.lowercased())")
+        .accessibilityLabel(label)
+        .accessibilityValue(date.formatted(date: .long, time: .omitted))
+        .popover(isPresented: open.projectedValue, arrowEdge: .bottom) {
+            DatePicker(label, selection: $date, in: range, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .padding(12)
+        }
+    }
+}
+
+/// The five card styles as small drawings in the event's colour.
+struct StylePicker: View {
+    @Binding var event: CountdownEvent
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(CardStyle.allCases) { style in
+                let selected = event.style == style
+                Button {
+                    event.style = style
+                } label: {
+                    VStack(spacing: 6) {
+                        StyleGlyph(event: event, style: style, now: now)
+                            .frame(width: 86, height: 52)
+                            .background(event.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .hairline(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .padding(3)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.primary, lineWidth: selected ? 2 : 0))
+                        Text(style.label)
+                            .font(selected ? Face.title(11.5) : Face.text(11.5))
+                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(style.label) style")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: event.style)
+    }
+}
+
+/// A miniature of what each style draws, at the event's real progress.
+struct StyleGlyph: View {
+    let event: CountdownEvent
+    let style: CardStyle
+    let now: Date
+
+    var body: some View {
+        let progress = event.progress(at: now)
+        let value = event.headline(at: now).value
+        ZStack {
+            switch style {
+            case .bar:
+                let count = 16
+                let filled = Int((progress * Double(count)).rounded(.down))
+                HStack(spacing: 2) {
+                    ForEach(0..<count, id: \.self) { index in
+                        Rectangle().opacity(index < filled ? 1 : 0.28)
+                    }
+                }
+                .frame(height: 22)
+                .padding(.horizontal, 10)
+            case .dots:
+                let columns = 9, rows = 3
+                let filled = Int((progress * Double(columns * rows)).rounded())
+                VStack(spacing: 2) {
+                    ForEach(0..<rows, id: \.self) { row in
+                        HStack(spacing: 2) {
+                            ForEach(0..<columns, id: \.self) { column in
+                                Rectangle()
+                                    .opacity(row * columns + column < filled ? 1 : 0.28)
+                                    .frame(width: 6, height: 6)
+                            }
+                        }
+                    }
+                }
+            case .gradient:
+                GeometryReader { geo in
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        event.remainderTint
+                            .frame(width: geo.size.width * (1 - progress))
+                    }
+                }
+                Text(value)
+                    .font(Face.numeral(30))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.bottom, -6)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            case .ring:
+                ZStack {
+                    Circle().stroke(lineWidth: 6).opacity(0.28)
+                    Circle()
+                        .trim(from: 0, to: max(0.001, progress))
+                        .stroke(style: StrokeStyle(lineWidth: 6, lineCap: .butt))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 28, height: 28)
+            case .number:
+                Text(value)
+                    .font(Face.numeral(40))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.bottom, -8)
+                    .padding(.horizontal, 8)
+            }
+        }
+        .foregroundStyle(event.onSurface)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Preset colours as dots, a well for any other colour, and the colour's name.
 struct SwatchPicker: View {
     @Binding var colorHex: String
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             ForEach(Stock.all, id: \.hex) { stock in
                 let selected = colorHex.uppercased() == stock.hex
                 Button {
@@ -388,10 +770,16 @@ struct SwatchPicker: View {
                 } label: {
                     Circle()
                         .fill(Color(hex: stock.hex))
-                        .frame(width: 18, height: 18)
-                        .overlay(Circle().strokeBorder(.primary.opacity(0.15)))
-                        .padding(3)
-                        .overlay(Circle().strokeBorder(Color.primary, lineWidth: selected ? 2 : 0))
+                        .frame(width: 22, height: 22)
+                        .hairline(Circle())
+                        .overlay {
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10, weight: .heavy))
+                                    .foregroundStyle(Self.isLight(stock.hex) ? Stock.ink : .white)
+                            }
+                        }
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help(stock.name)
@@ -400,9 +788,23 @@ struct SwatchPicker: View {
             }
             ColorPicker("Custom colour", selection: custom, supportsOpacity: false)
                 .labelsHidden()
-                .help("Custom colour")
-                .padding(.leading, 4)
+                .help("Any other colour")
+                .padding(.leading, 6)
+            Text(name)
+                .font(Face.text(12))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 6)
         }
+    }
+
+    private var name: String {
+        Stock.all.first { $0.hex == colorHex.uppercased() }?.name ?? "Custom"
+    }
+
+    private static func isLight(_ hex: String) -> Bool {
+        var probe = CountdownEvent()
+        probe.colorHex = hex
+        return probe.surfaceIsLight
     }
 
     private var custom: Binding<Color> {
@@ -416,5 +818,159 @@ struct SwatchPicker: View {
                     Int((rgb.greenComponent * 255).rounded()),
                     Int((rgb.blueComponent * 255).rounded()))
             })
+    }
+}
+
+/// Every icon on show at once; the chosen one wears the event's colour.
+struct IconPicker: View {
+    @Binding var event: CountdownEvent
+
+    static let symbols: [(symbol: String, name: String)] = [
+        ("flag.checkered", "Finish flag"), ("sparkles", "Sparkles"),
+        ("graduationcap.fill", "Graduation"), ("airplane", "Plane"), ("gift.fill", "Gift"),
+        ("birthday.cake.fill", "Cake"), ("heart.fill", "Heart"), ("briefcase.fill", "Work"),
+        ("calendar", "Calendar"), ("book.fill", "Book"), ("figure.run", "Run"),
+        ("house.fill", "Home"), ("star.fill", "Star"), ("trophy.fill", "Trophy"),
+        ("hammer.fill", "Build"), ("shippingbox.fill", "Delivery"), ("sun.max.fill", "Sun"),
+        ("snowflake", "Snow"), ("leaf.fill", "Leaf"), ("music.note", "Music"),
+        ("gamecontroller.fill", "Game"), ("cart.fill", "Shopping"),
+        ("banknote.fill", "Money"), ("hourglass", "Hourglass"),
+    ]
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(36), spacing: 5), count: 12), spacing: 5) {
+            ForEach(Self.symbols, id: \.symbol) { item in
+                let selected = event.symbol == item.symbol
+                Button {
+                    event.symbol = item.symbol
+                } label: {
+                    Image(systemName: item.symbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(selected ? event.onSurface : Color.primary.opacity(0.75))
+                        .frame(width: 36, height: 30)
+                        .background(selected ? event.surface : Color.primary.opacity(0.05))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(selected ? 0.35 : 0), lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(item.name)
+                .accessibilityLabel(item.name)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .fixedSize()
+    }
+}
+
+// MARK: New event
+
+/// Two questions, what and when, with the widget drawn live above them.
+/// Nothing is saved until "Add Event".
+struct NewEventSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Binding var event: CountdownEvent
+    @FocusState private var nameFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            CardTile(event: preview, now: model.now, wide: true)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("What are you counting down to?")
+                    .font(Face.title(13))
+                TextField("Name", text: $event.title, prompt: Text("Trip, launch, birthday…"))
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.large)
+                    .focused($nameFocused)
+                    .onSubmit { model.commitDraft() }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("When is it?")
+                    .font(Face.title(13))
+                HStack(spacing: 6) {
+                    DateButton(label: "End date", date: $event.end, range: DateFields.dayAfter(event.start)...Date.distantFuture)
+                    Spacer(minLength: 8)
+                    quick("1 week", DateComponents(day: 7))
+                    quick("1 month", DateComponents(month: 1))
+                    quick("3 months", DateComponents(month: 3))
+                }
+                Text("The countdown starts now. You can change the start, style and colour afterwards.")
+                    .font(Face.text(11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let slot = model.draftSlotOffer {
+                Toggle(isOn: Binding(
+                    get: { event.slot != nil }, set: { event.slot = $0 ? slot : nil })
+                ) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Give it a desktop widget")
+                            .font(Face.title(13))
+                        Text(event.slot == nil
+                            ? "No widget for now. You can set one up later."
+                            : model.placedSlots.contains(slot)
+                                ? "Your Slot \(slot) widget is empty and will show it straight away."
+                                : "It will show in the widget named Slot \(slot). You get the steps to place it next.")
+                            .font(Face.text(11.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, 4)
+                }
+                .toggleStyle(.checkbox)
+            } else {
+                Text("All four slot widgets are in use. You can swap this event into one after adding it.")
+                    .font(Face.text(11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack {
+                Spacer()
+                Button("Cancel") { model.draft = nil }
+                    .keyboardShortcut(.cancelAction)
+                Button("Add Event") { model.commitDraft() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(event.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .controlSize(.large)
+            .padding(.top, 2)
+        }
+        .padding(24)
+        .frame(width: 392)
+        .onAppear { nameFocused = true }
+    }
+
+    /// The draft as drawn in the preview, with a stand-in name while it has none.
+    private var preview: CountdownEvent {
+        var copy = event
+        if copy.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { copy.title = "Your countdown" }
+        return copy
+    }
+
+    /// A shortcut date. The one matching the chosen date is drawn selected.
+    private func quick(_ label: String, _ step: DateComponents) -> some View {
+        let calendar = Calendar.current
+        let target = calendar.date(byAdding: step, to: calendar.startOfDay(for: event.start)) ?? event.end
+        let selected = Calendar.current.isDate(target, inSameDayAs: event.end)
+        return Button {
+            event.end = target
+        } label: {
+            Text(label)
+                .font(selected ? Face.title(12) : Face.text(12))
+                .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
+                .padding(.horizontal, 9)
+                .frame(height: 28)
+                .background(selected ? Color.primary : Color.primary.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

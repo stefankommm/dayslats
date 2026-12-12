@@ -102,11 +102,11 @@ private func slotConfiguration(_ slot: Int) -> some WidgetConfiguration {
         SingleEventView(
             event: entry.events.first { $0.slot == slot },
             date: entry.date,
-            hint: "Assign an event to slot \(slot) in Dayslats")
+            hint: "Slot \(slot) is empty.\nIn Dayslats, set up a widget for an event and choose Slot \(slot).")
     }
     // Plain strings on purpose: WidgetKit crashes on interpolated (formatted) text here.
     .configurationDisplayName(String("Slot \(slot)"))
-    .description(String("The event you put in slot \(slot) in Dayslats."))
+    .description(String("The event you gave Slot \(slot) in Dayslats."))
     .supportedFamilies([.systemSmall, .systemMedium])
 }
 

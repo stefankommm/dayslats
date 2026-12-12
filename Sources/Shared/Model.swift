@@ -30,6 +30,18 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// Which "Slot N" widget shows this event (1...slotCount), or nil for none.
     var slot: Int? = nil
 
+    /// The name to show: never blank.
+    var displayTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : title
+    }
+
+    /// Calendar days from the start day to the end day.
+    var spanDays: Int {
+        let cal = Calendar.current
+        return cal.dateComponents(
+            [.day], from: cal.startOfDay(for: start), to: cal.startOfDay(for: end)).day ?? 0
+    }
+
     /// Share of the start-to-end span that has passed, clamped to 0...1.
     func progress(at now: Date) -> Double {
         let total = end.timeIntervalSince(start)
