@@ -46,8 +46,8 @@ Condensed and time drawn as slats.
 
 ### Download
 
-1. Download `Dayslats.zip` from the [latest release](https://github.com/stefankommm/dayslats/releases/latest).
-2. Unzip it and move **Dayslats** to your Applications folder.
+1. Download `Dayslats.dmg` from the [latest release](https://github.com/stefankommm/dayslats/releases/latest).
+2. Open it and drag **Dayslats** onto the Applications folder.
 3. The app is not notarised by Apple, so clear the download flag once before
    opening it:
 
@@ -72,6 +72,8 @@ cd dayslats
 
 This compiles the app, copies it to `/Applications` and launches it. To build
 without installing, run `./build.sh`; the app lands in `build/Dayslats.app`.
+`./build.sh dmg` also packs the installer disk image, `build/Dayslats.dmg`; that
+step needs `python3`.
 
 ## Using Dayslats
 
@@ -114,6 +116,7 @@ Sources/App      the window, the event studio and the menu bar item
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card sheet
+                 render-dmg-background.swift and dmg-settings.py lay out the disk image
 build.sh         compiles, assembles the .app bundle and signs it
 ```
 
