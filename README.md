@@ -98,9 +98,9 @@ own group at the bottom of the sidebar.
 
 | Widget | Shows |
 | --- | --- |
-| Next up | The event that ends soonest |
+| Slot 1 to Slot 4 | Always the event you assign to that slot in the app |
+| Next up | Changes by itself: whichever event ends soonest |
 | All events | A list of your countdowns |
-| Slot 1 to Slot 4 | The event you assign to that slot in the app |
 
 To show an event in a different slot widget, use **Change**; **Remove** takes
 it off its widget. The **Next up** and **All events** widgets fill themselves

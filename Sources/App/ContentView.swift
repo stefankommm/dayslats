@@ -368,14 +368,42 @@ struct CardTile: View {
     var wide = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let glass = Self.desktopIsGlass
+        let shape = RoundedRectangle(cornerRadius: glass ? 27 : 22, style: .continuous)
         EventCard(event: event, now: now, wide: wide)
             .padding(16)
             .frame(width: wide ? 344 : 164, height: 164)
             .background(EventSurface(event: event, now: now))
+            .overlay { if glass { Self.sheen } }
             .clipShape(shape)
             .hairline(shape)
+            .overlay { if glass { shape.strokeBorder(Self.rim, lineWidth: 1.5).blendMode(.plusLighter) } }
     }
+
+    /// From macOS 26 the desktop sets widgets in glass: the colour is lit from
+    /// above and the top and bottom edges catch the light. The preview copies
+    /// that, so it looks like the widget it stands for. The real glass also
+    /// picks up the wallpaper, which a preview cannot know.
+    private static var desktopIsGlass: Bool {
+        if #available(macOS 26, *) { return true }
+        return false
+    }
+
+    private static let sheen = LinearGradient(
+        stops: [
+            .init(color: .white.opacity(0.16), location: 0),
+            .init(color: .white.opacity(0.10), location: 0.5),
+            .init(color: .white.opacity(0.05), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+
+    private static let rim = LinearGradient(
+        stops: [
+            .init(color: .white.opacity(0.42), location: 0),
+            .init(color: .white.opacity(0.06), location: 0.07),
+            .init(color: .white.opacity(0), location: 0.5),
+            .init(color: .white.opacity(0.06), location: 0.93),
+            .init(color: .white.opacity(0.34), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
 }
 
 // MARK: Widgets and the desktop

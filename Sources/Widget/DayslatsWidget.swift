@@ -106,7 +106,7 @@ private func slotConfiguration(_ slot: Int) -> some WidgetConfiguration {
     }
     // Plain strings on purpose: WidgetKit crashes on interpolated (formatted) text here.
     .configurationDisplayName(String("Slot \(slot)"))
-    .description(String("The event you gave Slot \(slot) in Dayslats."))
+    .description(String("Always the event you gave Slot \(slot) in Dayslats."))
     .supportedFamilies([.systemSmall, .systemMedium])
 }
 
@@ -125,7 +125,7 @@ struct NextUpWidget: Widget {
                 hint: "Nothing coming up.\nAdd an event in Dayslats")
         }
         .configurationDisplayName("Next up")
-        .description("Whichever event ends soonest.")
+        .description("Changes by itself: always the event that ends soonest. For one fixed event, use a Slot widget.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -144,11 +144,14 @@ struct ListWidget: Widget {
 @main
 struct DayslatsWidgets: WidgetBundle {
     var body: some Widget {
-        NextUpWidget()
-        ListWidget()
+        // Slots first: they are what the app's set-up steps send people to
+        // find. Next up shows a real event in the gallery too, and coming
+        // first it passed for that event's own widget.
         Slot1Widget()
         Slot2Widget()
         Slot3Widget()
         Slot4Widget()
+        NextUpWidget()
+        ListWidget()
     }
 }
