@@ -1,5 +1,7 @@
 # Dayslats
 
+![Dayslats: countdowns for macOS, in a window, the menu bar and desktop widgets](docs/social-preview.png)
+
 [![Build](https://github.com/stefankommm/dayslats/actions/workflows/build.yml/badge.svg)](https://github.com/stefankommm/dayslats/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/stefankommm/dayslats)](https://github.com/stefankommm/dayslats/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -117,6 +119,7 @@ Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card sheet
                  render-dmg-background.swift and dmg-settings.py lay out the disk image
+                 render-social-preview.swift draws the banner above
 build.sh         compiles, assembles the .app bundle and signs it
 ```
 
