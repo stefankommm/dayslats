@@ -1,6 +1,6 @@
 # Dayslats
 
-![Dayslats: countdowns for macOS, in a window, the menu bar and desktop widgets](docs/banner.png)
+![Dayslats: countdowns for macOS, in a window and in desktop widgets](docs/banner.png)
 
 [![Build](https://github.com/stefankommm/dayslats/actions/workflows/build.yml/badge.svg)](https://github.com/stefankommm/dayslats/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/stefankommm/dayslats)](https://github.com/stefankommm/dayslats/releases/latest)
@@ -9,8 +9,8 @@
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20WidgetKit-orange)
 
 **Not long now.** A free, open-source countdown and progress app for macOS. Track the days left
-until a launch, a trip, a deadline or a birthday, in a window, in the menu bar
-and in desktop widgets.
+until a launch, a trip, a deadline or a birthday, in a window and in desktop
+widgets.
 
 ![The Dayslats window](docs/window-light.png)
 
@@ -26,7 +26,6 @@ and in desktop widgets.
   shows both the days left and how much of the wait is already behind you.
 - **Five card styles.** Slats, Grid, Fill, Dial and Numeral.
 - **Nine colours** named like paper stock, plus any custom colour.
-- **Menu bar item** showing the next event at a glance.
 - **Desktop and Notification Centre widgets** in small, medium and large sizes.
 - **Light and dark mode.**
 - **Private by design.** No account, no network access, no analytics. Events
@@ -84,8 +83,9 @@ step needs `python3`.
 3. Pick a style, a colour and an icon. The small and medium widgets at the top
    of the window redraw as you go, so what you see is what lands on the desktop.
 
-The next event to finish appears in the menu bar. Finished events move to their
-own group at the bottom of the sidebar.
+Finished events move to their own group at the bottom of the sidebar. The
+widgets keep counting after you close the window; Dayslats does not need to
+stay open and puts nothing in the menu bar.
 
 ### Widgets
 
@@ -114,7 +114,7 @@ in and need no setup.
 
 ```
 Sources/Shared   event model, JSON store and the card views (app and widget)
-Sources/App      the window, the event studio and the menu bar item
+Sources/App      the window and the event studio
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card sheet

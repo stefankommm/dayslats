@@ -130,7 +130,7 @@ struct Banner: View {
             }
             .frame(width: 396, height: 26)
             .padding(.top, 24)
-            Text("Countdowns for macOS, in a window,\nthe menu bar and desktop widgets.")
+            Text("Countdowns for macOS, in a window\nand in desktop widgets.")
                 .font(Face.text(23))
                 .lineSpacing(4)
                 .opacity(0.66)

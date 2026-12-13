@@ -67,13 +67,6 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
         }
         return ("\(days)", days == 1 ? "day left" : "days left")
     }
-
-    /// Short form for tight places such as the menu bar: "42d", "5h", "done".
-    func shortLabel(at now: Date) -> String {
-        if now >= end { return "done" }
-        let h = headline(at: now)
-        return h.value + (h.unit.hasPrefix("hour") ? "h" : "d")
-    }
 }
 
 enum EventStore {
