@@ -154,8 +154,6 @@ final class AppModel: ObservableObject {
 
     var sortedEvents: [CountdownEvent] { EventStore.sorted(events, at: now) }
 
-    var nextEvent: CountdownEvent? { sortedEvents.first { !$0.isOver(at: now) } }
-
     /// Opens the "New Event" sheet with a fresh draft in a colour not yet in use.
     func beginDraft() {
         guard draft == nil else { return }
@@ -244,17 +242,6 @@ struct DayslatsApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 880, height: 720)
         .commands { EventCommands(model: model) }
-
-        MenuBarExtra {
-            MenuContent().environmentObject(model)
-        } label: {
-            if let next = model.nextEvent {
-                Image(systemName: next.symbol)
-                Text(next.shortLabel(at: model.now))
-            } else {
-                Image(systemName: "hourglass")
-            }
-        }
     }
 }
 
@@ -273,39 +260,6 @@ struct EventCommands: Commands {
                 .keyboardShortcut(.delete)
                 .disabled(model.selection == nil || model.draft != nil)
         }
-    }
-}
-
-struct MenuContent: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        ForEach(model.sortedEvents) { event in
-            let h = event.headline(at: model.now)
-            Button {
-                model.select(event.id)
-                showWindow()
-            } label: {
-                Label("\(event.displayTitle): \(h.value) \(h.unit)", systemImage: event.symbol)
-            }
-        }
-        if model.events.isEmpty {
-            Text("No events yet")
-        }
-        Divider()
-        Button("Open Dayslats") { showWindow() }
-        Button("New Event…") {
-            model.newEvent { openWindow(id: "main") }
-        }
-        Divider()
-        Button("Quit Dayslats") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
-    }
-
-    private func showWindow() {
-        openWindow(id: "main")
-        NSApp.activate(ignoringOtherApps: true)
     }
 }
 
