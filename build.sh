@@ -53,6 +53,10 @@ if [ "${1:-}" = "install" ]; then
   pkill -x Dayslats 2>/dev/null || true
   rm -rf /Applications/Dayslats.app
   cp -R "$APP" /Applications/Dayslats.app
+  # A widget process from the old copy would keep running, and the system
+  # throws away what it draws once its version no longer matches the app on
+  # disk: widgets freeze, and a newly added or resized one stays blank.
+  pkill -x DayslatsWidget 2>/dev/null || true
   open /Applications/Dayslats.app
 fi
 

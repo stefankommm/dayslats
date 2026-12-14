@@ -160,6 +160,22 @@ struct EventCard: View {
         }
     }
 
+    private var percentText: String { "\(Int((progress * 100).rounded()))%" }
+
+    /// What the wide card has room for and the small one does not: the day
+    /// the event ends and how far along it is.
+    private var facts: some View {
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(event.endLabel(at: now))
+                .font(Face.title(13))
+            Text("\(percentText) gone")
+                .font(Face.text(12))
+                .opacity(0.85)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+
     /// The big number. A word with a tail, "Today", is set a size down and
     /// keeps the room under the line that the tail needs.
     private func numeral(_ size: CGFloat) -> some View {
@@ -183,16 +199,12 @@ struct EventCard: View {
     }
 
     /// The number with its unit sitting on the same baseline.
-    private func numeralRow(size: CGFloat, showPercent: Bool = true) -> some View {
+    private func numeralRow(size: CGFloat) -> some View {
         HStack(alignment: .lastTextBaseline, spacing: 6) {
             numeral(size)
             unit
             Spacer(minLength: 0)
-            if wide && showPercent {
-                Text("\(Int((progress * 100).rounded()))%")
-                    .font(Face.text(12))
-                    .opacity(0.85)
-            }
+            if wide { facts }
         }
     }
 
@@ -246,12 +258,22 @@ struct EventCard: View {
                 unit.padding(.top, 4)
             }
             Spacer(minLength: 6)
+            if wide {
+                Text(event.endLabel(at: now))
+                    .font(Face.title(13))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.trailing, 12)
+            }
             ZStack {
                 Circle().stroke(lineWidth: 11).opacity(0.28)
                 Circle()
                     .trim(from: 0, to: max(0.001, progress))
                     .stroke(style: StrokeStyle(lineWidth: 11, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
+                if wide {
+                    Text(percentText).font(Face.title(15))
+                }
             }
             .padding(5.5)
             .frame(width: wide ? 96 : 62, height: wide ? 96 : 62)
@@ -260,9 +282,13 @@ struct EventCard: View {
 
     private var numeralBody: some View {
         let size: CGFloat = wide ? 112 : 96
-        return VStack(alignment: .leading, spacing: 0) {
-            numeral(size)
-            unit.padding(.top, 2)
+        return HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                numeral(size)
+                unit.padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+            if wide { facts }
         }
     }
 }

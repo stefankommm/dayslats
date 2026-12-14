@@ -182,6 +182,23 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
         return copy
     }
 
+    /// When the event ends, short enough for a card: "Thu 17 Dec", with the
+    /// year when it is not this one, or the time while it is still to come
+    /// today. Through the end day it stays the plain date, beside "Done today"
+    /// or a repeating event's "Today"; "Ended" comes with the days since.
+    func endLabel(at now: Date) -> String {
+        let cal = Calendar.current
+        if now < end, cal.isDate(end, inSameDayAs: now) {
+            return "Today, " + end.formatted(date: .omitted, time: .shortened)
+        }
+        var format = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        if cal.component(.year, from: end) != cal.component(.year, from: now) {
+            format = format.year()
+        }
+        let day = end.formatted(format)
+        return isFinished(at: now) ? "Ended \(day)" : day
+    }
+
     /// The big number and its caption, e.g. ("42", "days left").
     func headline(at now: Date) -> (value: String, unit: String) {
         let cal = Calendar.current
