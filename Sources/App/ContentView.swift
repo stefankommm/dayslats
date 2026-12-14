@@ -1771,16 +1771,22 @@ struct IconPicker: View {
 // MARK: New event
 
 /// Three questions, what, when and how often, with the widget drawn live above
-/// them, and beside them the ready-made countdowns, any of which fills the
-/// form in one click. Nothing is saved until "Add Event".
+/// them. The form is for writing an event of one's own; for anyone short of
+/// an idea, "Need an idea?" opens the ready-made countdowns beside it, any of
+/// which fills the form in one click. Nothing is saved until "Add Event".
 struct NewEventSheet: View {
     @EnvironmentObject private var model: AppModel
     @Binding var event: CountdownEvent
     @FocusState private var nameFocused: Bool
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    /// True while the ready-made countdowns are on show beside the form.
+    private let ideas = State(initialValue: Snapshot.opensIdeas)
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            shelf
+            if ideas.wrappedValue {
+                shelf.transition(.opacity)
+            }
             form
         }
         // The form is the taller of the two, and sets the height of both.
@@ -1794,7 +1800,7 @@ struct NewEventSheet: View {
         let chosen = model.draftReadyMade
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Start with a ready-made one")
+                Text("Ready-made countdowns")
                     .font(Face.title(13))
                 Text("One click fills in the form.")
                     .font(Face.text(11.5))
@@ -1826,8 +1832,23 @@ struct NewEventSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("What are you counting down to?")
-                    .font(Face.title(13))
+                HStack(alignment: .firstTextBaseline) {
+                    Text("What are you counting down to?")
+                        .font(Face.title(13))
+                    Spacer(minLength: 8)
+                    // Off to one side: the form is for an event of one's
+                    // own, and this is there for when nothing comes to mind.
+                    Button {
+                        withAnimation(Motion.settle) { ideas.wrappedValue.toggle() }
+                    } label: {
+                        Label(ideas.wrappedValue ? "Hide ideas" : "Need an idea?", systemImage: "lightbulb")
+                            .font(Face.text(11.5))
+                    }
+                    .buttonStyle(.link)
+                    .help(ideas.wrappedValue
+                        ? "Hide the ready-made countdowns"
+                        : "Show ready-made countdowns to start from")
+                }
                 TextField(
                     "Name", text: $event.title,
                     prompt: Text(event.period == nil ? "Trip, launch, birthday…" : event.placeholderTitle))

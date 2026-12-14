@@ -105,14 +105,21 @@ delete (⌘⌫) the selected event.
   <img src="docs/ready-made-light.png" alt="The ready-made countdowns: time itself, dates everyone has, and starters that need a date">
 </picture>
 
-The ready-made countdowns are on show while no event is open, and beside the
-form in the **New Event** sheet. In the sheet a click fills in the form, which
-you can still change before you press **Add Event**; a second click on the same
-one empties it again. One that is already in your list wears a tick.
+The ready-made countdowns are on show while no event is open: on the first
+launch, and whenever the list is empty. The **New Event** sheet is for an event
+of your own and opens on the plain form; **Need an idea?** brings the
+ready-made ones up beside it. There a click fills in the form, which you can
+still change before you press **Add Event**; a second click on the same one
+empties it again. One that is already in your list wears a tick.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/new-event-dark.png">
+  <img src="docs/new-event-light.png" alt="The New Event sheet: the plain form, with Need an idea? beside the first question">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ready-made-sheet-dark.png">
-  <img src="docs/ready-made-sheet-light.png" alt="The New Event sheet, filled in from This year">
+  <img src="docs/ready-made-sheet-light.png" alt="The New Event sheet with the ready-made countdowns open beside the form, filled in from This year">
 </picture>
 
 | Group | What is in it |
@@ -246,8 +253,8 @@ strip along the foot of the window says so.
 For development, `Dayslats --demo` opens the window on demo events without
 touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
 picture of it and quits. The flags that pick what is shown are listed in the
-`Snapshot` comment in `Sources/App/DayslatsApp.swift`; `--first`, `--time` and
-`--ready=year` picture the ready-made countdowns. The window pictures above
+`Snapshot` comment in `Sources/App/DayslatsApp.swift`; `--first`, `--time`,
+`--ideas` and `--ready=year` picture the ready-made countdowns. The window pictures above
 are made this way and framed with `scripts/frame-shot.swift`; the card styles
 come from `scripts/render-cards.swift`. Set `DAYSLATS_EVENTS` to a path to run
 the app on an events file other than the real one.

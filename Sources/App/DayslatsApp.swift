@@ -686,7 +686,8 @@ struct EventCommands: Commands {
 /// window with no events, `--first` to show it as the first launch does,
 /// `--time` to fill the list with the countdowns of time itself, and
 /// `--ready=ID` to fill the New Event sheet from a ready-made countdown
-/// (`--ready=year`; the ids are in `ReadyMade.all`). `--contrast` outlines
+/// (`--ready=year`; the ids are in `ReadyMade.all`), `--ideas` to open the
+/// sheet with the ready-made countdowns beside the form. `--contrast` outlines
 /// the controls as Increase Contrast does. `--settings` pictures the Settings
 /// window and `--about` the About panel instead of the main window. A
 /// popover is a window of its own: add `--screen` to take the picture off the
@@ -703,6 +704,9 @@ enum Snapshot {
     /// `--first` shows the window as the first launch does: one example
     /// event in the list, and the ready-made countdowns in the main pane.
     static let firstLaunch = isDemo && CommandLine.arguments.contains("--first")
+
+    /// `--ideas` opens the New Event sheet with the ready-made countdowns on show.
+    static let opensIdeas = isDemo && CommandLine.arguments.contains("--ideas")
 
     /// `--ready=year` fills the New Event sheet from that ready-made countdown.
     static let readyMade: ReadyMade? = {
