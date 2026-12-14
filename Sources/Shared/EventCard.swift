@@ -101,14 +101,19 @@ extension CountdownEvent {
 
     /// The event as one spoken sentence: "Rent, 18 days left, 42 percent
     /// gone, repeats monthly". "Gone" as the cards say it: "done" is the
-    /// word for an event on its end day.
+    /// word for an event on its end day. A stretch of the calendar with no
+    /// name of its own is said the way it would be in talk: "17 days left of
+    /// 2026, 95 percent gone".
     func spoken(at now: Date) -> String {
         let h = headline(at: now)
-        var parts = [displayTitle, h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"]
+        let count = h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"
+        var parts = [displayTitle, count]
+        if let period, !hasOwnTitle { parts = [String(localized: "\(count) of \(period.phrase(for: start))")] }
         if !isOver(at: now) {
             parts.append(String(localized: "\(Int((shownProgress(at: now) * 100).rounded())) percent gone"))
         }
-        if let recurrence { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
+        // That the calendar starts over goes without saying.
+        if let recurrence, period == nil { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
         return parts.joined(separator: ", ")
     }
 }

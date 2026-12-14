@@ -101,6 +101,68 @@ struct Recurrence: Codable, Hashable {
     }
 }
 
+/// A stretch of the calendar that an event can follow in place of dates of
+/// its own: this year, this month. Such an event never runs out. Its round is
+/// read off the calendar each time, not counted on from saved dates, so a
+/// month ends on its own last day whatever the month before it did.
+enum Period: String, Codable, CaseIterable, Identifiable {
+    case year, quarter, month, week
+
+    var id: String { rawValue }
+
+    /// The stretch `now` falls in, from its first midnight to the first
+    /// midnight of the one after. A week begins on the day the reader's
+    /// calendar begins it.
+    func interval(containing now: Date) -> DateInterval {
+        let cal = Calendar.current
+        let unit: Calendar.Component
+        switch self {
+        case .year: unit = .year
+        case .month: unit = .month
+        case .week: unit = .weekOfYear
+        case .quarter:
+            // Counted in months by hand: three from January, April, July or October.
+            let parts = cal.dateComponents([.year, .month], from: now)
+            let first = ((parts.month ?? 1) - 1) / 3 * 3 + 1
+            let start = cal.date(from: DateComponents(year: parts.year, month: first)) ?? cal.startOfDay(for: now)
+            return DateInterval(start: start, end: cal.date(byAdding: .month, value: 3, to: start) ?? start)
+        }
+        return cal.dateInterval(of: unit, for: now)
+            ?? DateInterval(start: cal.startOfDay(for: now), end: cal.dayAfter(now))
+    }
+
+    /// What the stretch holding `date` is called: "2026", "Q4 2026",
+    /// "December", "This week". The name of an event that has none of its own.
+    func name(for date: Date) -> String {
+        let year = date.formatted(.dateTime.year())
+        switch self {
+        case .year: return year
+        case .quarter:
+            let quarter = (Calendar.current.component(.month, from: date) - 1) / 3 + 1
+            return String(localized: "Q\(quarter) \(year)")
+        case .month: return date.formatted(.dateTime.month(.wide))
+        case .week: return String(localized: "This week")
+        }
+    }
+
+    /// The name as it reads on after "days left of".
+    func phrase(for date: Date) -> String {
+        self == .week ? String(localized: "this week") : name(for: date)
+    }
+
+    /// How often a new round begins. Saved with the event, so the repeat mark
+    /// and the wording for a repeating event hold, and a version from before
+    /// periods still starts it over about when it should.
+    var recurrence: Recurrence {
+        switch self {
+        case .year: return .yearly
+        case .quarter: return Recurrence(every: 3, unit: .month)
+        case .month: return .monthly
+        case .week: return .weekly
+        }
+    }
+}
+
 extension Calendar {
     /// Midnight after the given moment.
     func dayAfter(_ date: Date) -> Date {
@@ -124,8 +186,8 @@ struct Headline {
     var count: Int? = nil
 }
 
-/// Saved as JSON. A field added later has to be optional, as `slot` and
-/// `recurrence` are: the events file of someone updating does not have it yet,
+/// Saved as JSON. A field added later has to be optional, as `slot`,
+/// `recurrence` and `period` are: the events file of someone updating does not have it yet,
 /// and a file missing a field that is not optional cannot be read. A new
 /// field is also read in `init(from:)`, below.
 struct CountdownEvent: Codable, Identifiable, Hashable {
@@ -144,17 +206,29 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// Set for an event that starts over when it ends, such as rent. Optional,
     /// so files saved before repeating existed still load.
     var recurrence: Recurrence? = nil
+    /// Set for an event that follows the calendar, such as this year: its
+    /// dates are read off the calendar, and the saved ones are only what they
+    /// were when it was added. Optional, so files saved before it still load.
+    var period: Period? = nil
+
+    /// True when the event has been given a name.
+    var hasOwnTitle: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// What an event with no name is called. One that follows the calendar is
+    /// called after the stretch it is on, "2026" or "December", so the name
+    /// moves on with it. Read it from the event as `resolved(at:)`.
+    var placeholderTitle: String { period?.name(for: start) ?? "Untitled" }
 
     /// The name to show: never blank.
-    var displayTitle: String {
-        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : title
-    }
+    var displayTitle: String { hasOwnTitle ? title : placeholderTitle }
 
-    /// Calendar days from the start day to the end day.
+    /// Calendar days from the start day to the end day. A stretch of the
+    /// calendar ends with its last day, which is one of its days too.
     var spanDays: Int {
         let cal = Calendar.current
-        return cal.dateComponents(
+        let days = cal.dateComponents(
             [.day], from: cal.startOfDay(for: start), to: cal.startOfDay(for: end)).day ?? 0
+        return period == nil ? days : days + 1
     }
 
     /// Share of the start-to-end span that has passed, clamped to 0...1.
@@ -227,8 +301,20 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// Nothing is written back. Every round is counted from the dates the event
     /// was given, so rent due on the 31st falls on 28 February and on 31 March
     /// again, and the widgets, which cannot write, roll over without the app.
+    ///
+    /// An event that follows the calendar is on the stretch that holds `now`.
+    /// It ends with the last second of the last day, so the count is of the
+    /// days after today, "17 days left of 2026" on 14 December, and the next
+    /// stretch begins at midnight with no "Today" in between.
     func resolved(at now: Date) -> CountdownEvent {
         let cal = Calendar.current
+        if let period {
+            let round = period.interval(containing: now)
+            var copy = self
+            copy.start = round.start
+            copy.end = round.end.addingTimeInterval(-1)
+            return copy
+        }
         guard let step = recurrence?.step, now >= cal.dayAfter(end) else { return self }
         func ending(_ round: Int) -> Date {
             cal.date(byAdding: step.component, value: round * step.count, to: end) ?? end
@@ -252,7 +338,9 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// or a repeating event's "Today"; "Ended" comes with the days since.
     func endLabel(at now: Date) -> String {
         let cal = Calendar.current
-        if now < end, cal.isDate(end, inSameDayAs: now) {
+        // Not for a stretch of the calendar: its last day ends at midnight,
+        // which is no time worth giving.
+        if period == nil, now < end, cal.isDate(end, inSameDayAs: now) {
             return String(localized: "Today, \(end.formatted(date: .omitted, time: .shortened))")
         }
         var format = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
@@ -313,6 +401,9 @@ extension CountdownEvent {
         colorHex = try fields.decode(String.self, forKey: .colorHex)
         slot = try fields.decodeIfPresent(Int.self, forKey: .slot)
         recurrence = try? fields.decodeIfPresent(Recurrence.self, forKey: .recurrence)
+        // A period a newer version added is read as none: the event keeps
+        // the dates and the repeat it was saved with.
+        period = try? fields.decodeIfPresent(Period.self, forKey: .period)
     }
 }
 
