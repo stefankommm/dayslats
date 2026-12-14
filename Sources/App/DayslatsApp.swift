@@ -34,6 +34,12 @@ final class AppModel: ObservableObject {
     @Published var sidebarFocusRequests = 0
     /// Counted up to open the slot picker from the Event menu when every slot is taken.
     @Published var slotPickerRequests = 0
+    /// Set with it, for a window that the request itself had to open: its
+    /// studio is not there yet to hear the count change.
+    var slotPickerPending = false
+    /// What is typed for a custom repeat in the New Event sheet is not a
+    /// count it can have: Add Event waits for one.
+    @Published var draftRepeatRefused = false
     /// Bumped to put the cursor in the selected event's name.
     @Published var renameRequests = 0
     /// View > Hide Sidebar.
@@ -408,6 +414,7 @@ final class AppModel: ObservableObject {
         event.start = Date()
         if Snapshot.customRepeat { event.recurrence = Recurrence(every: 2, unit: .week) }
         draftSlotOffer = firstFreeSlot
+        draftRepeatRefused = false
         // The box starts ticked for the first widget of all, and where an
         // empty widget is already out to show the event. Otherwise it is left
         // to the user: there are only four slots, and ticking it every time
@@ -421,7 +428,7 @@ final class AppModel: ObservableObject {
     func commitDraft() {
         guard var event = draft else { return }
         event.title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !event.title.isEmpty else { return }
+        guard !event.title.isEmpty, !draftRepeatRefused else { return }
         lastDraft = event
         draft = nil
         if let slot = event.slot, occupant(of: slot) != nil { event.slot = firstFreeSlot }
@@ -534,6 +541,9 @@ struct EventCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     static let help = URL(string: "https://github.com/stefankommm/dayslats#using-dayslats")!
+    /// Where the steps to place a widget are, and what to do when the widget
+    /// gallery has no Dayslats in it.
+    static let widgetsHelp = URL(string: "https://github.com/stefankommm/dayslats#widgets")!
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -570,6 +580,7 @@ struct EventCommands: Commands {
                         model.assign(slot: free, to: event.id)
                     } else {
                         openWindow(id: "main")
+                        model.slotPickerPending = true
                         model.slotPickerRequests += 1
                     }
                 }

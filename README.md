@@ -85,9 +85,9 @@ step needs `python3`.
 2. Give it a name and an end date, then press **Add Event**.
 3. Pick a style, a colour and an icon. The small and medium widgets at the top
    of the window redraw as you go, so what you see is what lands on the desktop.
-4. Your first event is given a widget as you add it. For any other, press
-   **Set Up Widget**. Either way Dayslats assigns the event to a numbered slot
-   and shows the three steps that follow, with that number in them.
+4. Leave **Give it a desktop widget** ticked when you add an event, or press
+   **Set Up Widget** afterwards. Either way Dayslats assigns the event to a
+   numbered slot and shows the three steps that follow, with that number in them.
 5. Right-click the desktop, choose **Edit Widgets** and search for **Dayslats**.
 6. Drag the widget named for that slot, say **Slot 1**, onto the desktop. In
    Dayslats, a green tick says the widget is showing your event.
@@ -219,7 +219,7 @@ The window screenshots above are made this way; the card sheets come from
 `scripts/render-cards.swift`.
 
 Every push is built on GitHub Actions, and pushing a `v*` tag publishes a
-release with `Dayslats.zip` attached.
+release with `Dayslats.dmg` attached.
 
 ## Limitations
 

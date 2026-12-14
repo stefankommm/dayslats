@@ -133,7 +133,9 @@ private struct ShelfRow: View {
                         .font(occupant == nil ? Face.text(12) : Face.title(12))
                         .foregroundStyle(occupant == nil && offer == nil ? Color.quiet : Color.primary)
                         .lineLimit(1)
-                    Text("Slot \(slot) · \(status)")
+                    // An empty slot with no widget out is only its number:
+                    // "Not placed" three times over read as three things to do.
+                    Text(occupant == nil && !placed ? String(localized: "Slot \(slot)") : String(localized: "Slot \(slot)") + " · " + status)
                         .font(Face.text(10.5))
                         .foregroundStyle(Color.quiet)
                         .lineLimit(1)

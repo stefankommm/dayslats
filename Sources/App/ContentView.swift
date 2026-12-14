@@ -94,7 +94,7 @@ struct ContentView: View {
     private func problemMessage(_ problem: AppModel.StoreProblem) -> String {
         switch problem {
         case .unreadable(.some):
-            return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty. Nothing was thrown away: a copy was kept next to it, and Show in Finder takes you there. If a newer Dayslats wrote the file, update Dayslats and rename the copy back to “events.json”.")
+            return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty. Nothing was thrown away: a copy was kept next to it, and Show in Finder takes you there. If a newer Dayslats wrote the file, update Dayslats. Should your events still be missing then, quit Dayslats and put the copy in place of “events.json”.")
         case .unreadable(nil):
             return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty. It could not be copied either, so the file is left as it is and nothing you change now will be saved.")
         case .notSaved(let reason):
@@ -145,7 +145,7 @@ struct SavingWarning: View {
     private var reason: String {
         switch trouble {
         case .fileKept:
-            return String(localized: "The events file can be neither read nor copied, so Dayslats is leaving it as it is.")
+            return String(localized: "The events file can be neither read nor copied, so Dayslats is leaving it as it is. Try Again reads it once more: if it can be read, its events replace what is in the window.")
         case .failed:
             return String(localized: "Dayslats tries again when you next change something or leave the app.")
         }
@@ -246,6 +246,7 @@ struct EmptyState: View {
                 .font(Face.title(20))
             Text("Add a launch, a trip or a birthday and count the days, here and in a desktop widget.")
                 .font(Face.text(13))
+                .multilineTextAlignment(.center)
                 .foregroundStyle(Color.quiet)
             Button("New Event…") { model.beginDraft() }
                 .controlSize(.large)
@@ -849,7 +850,16 @@ struct DesktopDock: View {
                         picker("Choose a slot")
                     }
                     // Event > Set Up Widget… with every slot taken.
-                    .onChange(of: model.slotPickerRequests) { _, _ in picking.wrappedValue = true }
+                    .onChange(of: model.slotPickerRequests) { _, _ in
+                        model.slotPickerPending = false
+                        picking.wrappedValue = true
+                    }
+                    // Asked for with the window closed: it is open now.
+                    .onAppear {
+                        guard model.slotPickerPending else { return }
+                        model.slotPickerPending = false
+                        picking.wrappedValue = true
+                    }
             }
         }
     }
@@ -944,10 +954,18 @@ struct DesktopDock: View {
                 // The steps end outside the app: say what to look for back here.
                 // A second widget is not the only way: one that is out
                 // already can show this event instead.
-                Text(placedHint)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .font(Face.text(11.5))
-                    .foregroundStyle(Color.quiet)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(placedHint)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Color.quiet)
+                    Spacer(minLength: 0)
+                    // Step 2 can come up empty, and that is outside the app.
+                    Button("Not in the gallery?") { NSWorkspace.shared.open(EventCommands.widgetsHelp) }
+                        .buttonStyle(.link)
+                        .fixedSize()
+                        .help("Opens the Widgets section of the Dayslats guide in your browser")
+                }
+                .font(Face.text(11.5))
             }
         }
     }
@@ -1232,6 +1250,9 @@ struct RepeatField: View {
                     .onSubmit { finishTyping() }
                     .onExitCommand { finishTyping() }
                     .onChange(of: typing) { _, on in if !on { typed.wrappedValue = nil } }
+                    // Add Event waits for a count the repeat can have.
+                    .onChange(of: refused) { _, bad in if brief { model.draftRepeatRefused = bad } }
+                    .onDisappear { if brief { model.draftRepeatRefused = false } }
                     .accessibilityLabel("Every how many")
                     .help(refused
                         ? String(localized: "Type a number from \(recurrence.least) to \(Recurrence.longest)")
@@ -1282,7 +1303,7 @@ struct RepeatField: View {
         // it is still in use: say so here, where the dates would be.
         if let recurrence = event.recurrence, let text = typed.wrappedValue,
             !(Int(text).map { (recurrence.least...Recurrence.longest).contains($0) } ?? false) {
-            return String(localized: "Type a number from \(recurrence.least) to \(Recurrence.longest). Until then it stays every \(recurrence.count).")
+            return String(localized: "Type a number from \(recurrence.least) to \(Recurrence.longest).")
         }
         guard event.recurrence != nil else {
             guard event.isOver(at: now) else {
@@ -1706,7 +1727,7 @@ struct NewEventSheet: View {
                             ? "No widget of its own for now. You can set one up later."
                             : model.placedSlots.contains(slot)
                                 ? "Your Slot \(slot) widget is empty and will show it straight away."
-                                : "Assigns it to Slot \(slot). You get the steps to place that widget next.")
+                                : "Gives it a widget of its own: Slot \(slot), one of four. You get the steps to place it next.")
                             .font(Face.text(11.5))
                             .foregroundStyle(Color.quiet)
                     }
@@ -1726,8 +1747,10 @@ struct NewEventSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Add Event") { model.commitDraft() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(event.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help(event.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Give it a name first" : "")
+                    .disabled(event.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draftRepeatRefused)
+                    .help(event.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "Give it a name first"
+                        : model.draftRepeatRefused ? "Finish the number under Does it repeat? first" : "")
             }
             .controlSize(.large)
             .padding(.top, 2)

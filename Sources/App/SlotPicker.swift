@@ -87,7 +87,8 @@ struct SlotPicker: View {
             HStack(spacing: 10) {
                 SlotTile(occupant: occupant, fillable: true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Slot \(slot)")
+                    // The shelf's line: which slot, and what its widget is doing.
+                    Text(heading(slot, occupied: occupant != nil))
                         .font(Face.title(12.5))
                     Text(caption(slot, occupant: occupant, current: current))
                         .font(Face.text(11))
@@ -131,18 +132,25 @@ struct SlotPicker: View {
             }
         }
         // A long event name is cut short in the row.
-        .help(caption(slot, occupant: occupant, current: current))
+        .help(heading(slot, occupied: occupant != nil) + ". " + caption(slot, occupant: occupant, current: current))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Slot \(slot), \(spoken(slot, occupant: occupant, current: current))")
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 
     private func caption(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
+        if current { return String(localized: "This event is here now") }
+        if let occupant { return String(localized: "Replaces \(occupant.displayTitle)") }
+        return String(localized: "Empty")
+    }
+
+    /// "Slot 1 · Showing": the widget's side of it beside the number, in
+    /// words, so that the tick and the ring are not the only way to tell.
+    private func heading(_ slot: Int, occupied: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
-        // The widget shelf's words: an event is assigned, a widget is placed.
-        if current { return placed ? "Showing" : "Assigned · Not placed" }
-        if let occupant { return "Replaces \(occupant.displayTitle)" }
-        return placed ? "Empty · Placed" : "Empty · Not placed"
+        let status = occupied && placed ? String(localized: "Showing")
+            : placed ? String(localized: "Placed") : String(localized: "Not placed")
+        return String(localized: "Slot \(slot)") + " · " + status
     }
 
     private func spoken(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
