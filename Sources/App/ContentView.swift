@@ -669,17 +669,25 @@ struct Chip: View {
 /// Whether the event starts over when it ends, and under the choices, what
 /// that will mean for this event in plain words.
 struct RepeatField: View {
+    @EnvironmentObject private var model: AppModel
     @Binding var event: CountdownEvent
     let now: Date
     /// The event as saved. A repeating event is shown on its current round,
     /// but the rounds to come are counted from the dates it was given.
     let stored: CountdownEvent
-    /// Leaves out the line about an event that does not repeat.
+    /// In the New Event sheet: leaves out the line about an event that does
+    /// not repeat.
     let brief: Bool
     // Written without the @State attribute: its macro needs full Xcode to compile.
     /// True while Custom is the choice, which it can be with a repeat that
     /// also has a name: every 1 week on the way to every 2.
     private let custom: State<Bool>
+    /// The event as it was before a repeat was turned on in this visit. While
+    /// its dates stand, each repeat is tried on them, and Never puts them back.
+    private let before = State<CountdownEvent?>(initialValue: nil)
+    /// The count as typed, while it is being typed.
+    private let typed = State<String?>(initialValue: nil)
+    @FocusState private var typing: Bool
 
     init(event: Binding<CountdownEvent>, now: Date, stored: CountdownEvent, brief: Bool = false) {
         _event = event
@@ -700,18 +708,18 @@ struct RepeatField: View {
             HStack(spacing: 6) {
                 Chip(label: "Never", selected: event.recurrence == nil) {
                     custom.wrappedValue = false
-                    event.recurrence = nil
+                    choose(nil)
                 }
                 ForEach(Self.presets, id: \.label) { preset in
                     Chip(label: preset.label, selected: !isCustom && event.recurrence == preset.value) {
                         custom.wrappedValue = false
-                        event.recurrence = preset.value
+                        choose(preset.value)
                     }
                 }
                 Chip(label: "Custom", selected: isCustom) {
                     custom.wrappedValue = true
                     // Starts from the repeat it has, or from a fortnight.
-                    if event.recurrence == nil { event.recurrence = Recurrence(every: 2, unit: .week) }
+                    if event.recurrence == nil { choose(Recurrence(every: 2, unit: .week)) }
                 }
             }
             .accessibilityElement(children: .contain)
@@ -730,25 +738,68 @@ struct RepeatField: View {
         .animation(.snappy(duration: 0.2), value: isCustom)
     }
 
+    /// Sets the repeat, in one write. A repeat turned on in this visit is a
+    /// try-out: until a date is changed, every choice is counted from the
+    /// dates the event had, so the order of the tries does not matter and
+    /// Never gives a finished event its dates back.
+    private func choose(_ repeats: Recurrence?, whileTyping: Bool = false) {
+        var was = before.wrappedValue
+        if stored.recurrence == nil, repeats != nil {
+            was = stored
+            before.wrappedValue = stored
+        }
+        var next = event
+        if let was, was.start == stored.start, was.end == stored.end {
+            next.start = was.start
+            next.end = was.end
+        } else {
+            before.wrappedValue = nil
+        }
+        next.recurrence = repeats
+        if !whileTyping { endTyping() }
+        event = next
+    }
+
+    private func endTyping() {
+        typed.wrappedValue = nil
+        typing = false
+    }
+
     /// "Every [ 2 ] days weeks months years": a custom repeat, spelt out.
     private func interval(_ recurrence: Recurrence) -> some View {
-        let count = Binding(
-            get: { recurrence.count },
-            set: { event.recurrence?.every = min(Recurrence.longest, max(1, $0)) })
+        // Taken as it is typed: a click on a unit or on Add Event does not
+        // end the edit of a text field, and would otherwise leave it unsaved.
+        let count = Binding<String>(
+            get: { typed.wrappedValue ?? String(recurrence.count) },
+            set: { text in
+                let digits = String(text.filter { ("0"..."9").contains($0) }.prefix(3))
+                guard digits != typed.wrappedValue else { return }
+                typed.wrappedValue = digits
+                if let number = Int(digits), number >= 1, number != recurrence.count {
+                    choose(Recurrence(every: number, unit: recurrence.unit), whileTyping: true)
+                }
+            })
         return HStack(spacing: 6) {
             Text("Every")
                 .font(Face.text(12))
                 .foregroundStyle(.secondary)
+                .fixedSize()
             HStack(spacing: 0) {
-                nudge("minus", "Fewer", by: -1, count: count)
-                TextField("Count", value: count, format: .number.grouping(.never))
+                nudge("minus", "Fewer", to: recurrence.count - 1, of: recurrence)
+                TextField("Count", text: count)
                     .textFieldStyle(.plain)
                     .font(Face.title(12.5))
                     .monospacedDigit()
                     .multilineTextAlignment(.center)
                     .frame(width: 30)
+                    .focused($typing)
+                    // Return or Escape ends the edit. In the window that gives
+                    // the arrow keys back to the list.
+                    .onSubmit { finishTyping() }
+                    .onExitCommand { finishTyping() }
+                    .onChange(of: typing) { _, on in if !on { typed.wrappedValue = nil } }
                     .accessibilityLabel("Every how many")
-                nudge("plus", "More", by: 1, count: count)
+                nudge("plus", "More", to: recurrence.count + 1, of: recurrence)
             }
             .frame(height: 28)
             .background(Color.primary.opacity(0.06))
@@ -757,24 +808,33 @@ struct RepeatField: View {
                 Chip(
                     label: recurrence.count == 1 ? unit.rawValue : "\(unit.rawValue)s",
                     selected: recurrence.unit == unit
-                ) { event.recurrence?.unit = unit }
+                ) { choose(Recurrence(every: recurrence.count, unit: unit)) }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Custom repeat")
     }
 
-    private func nudge(_ symbol: String, _ label: String, by step: Int, count: Binding<Int>) -> some View {
-        Button {
-            count.wrappedValue += step
+    private func finishTyping() {
+        endTyping()
+        if !brief { model.sidebarFocusRequests += 1 }
+    }
+
+    /// A step down or up. Greyed out at either end of what the count can be.
+    private func nudge(_ symbol: String, _ label: String, to count: Int, of recurrence: Recurrence) -> some View {
+        let possible = (1...Recurrence.longest).contains(count)
+        return Button {
+            choose(Recurrence(every: count, unit: recurrence.unit))
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
-                .frame(width: 26, height: 28)
+                .frame(width: 22, height: 28)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
+        .opacity(possible ? 1 : 0.35)
+        .disabled(!possible)
         .accessibilityLabel(label)
     }
 

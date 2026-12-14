@@ -165,6 +165,7 @@ final class AppModel: ObservableObject {
         // Counted from this moment, so a new countdown starts with nothing used up.
         event.end = Calendar.current.date(byAdding: .month, value: 1, to: event.start) ?? event.end
         event.start = Date()
+        if Snapshot.customRepeat { event.recurrence = Recurrence(every: 2, unit: .week) }
         draftSlotOffer = firstFreeSlot
         event.slot = draftSlotOffer
         lastDraft = event
@@ -281,6 +282,10 @@ enum Snapshot {
     /// `--new` opens the New Event sheet.
     static let opensNew = isDemo && CommandLine.arguments.contains("--new")
 
+    /// `--custom` gives the repeating demo event, and the draft in the New
+    /// Event sheet, a custom repeat.
+    static let customRepeat = isDemo && CommandLine.arguments.contains("--custom")
+
     /// `--slots` opens the slot picker, to picture it.
     static let opensSlots = isDemo && CommandLine.arguments.contains("--slots")
 
@@ -331,8 +336,7 @@ enum Snapshot {
         rent.end = first
         rent.start = cal.date(byAdding: .month, value: -1, to: first)!
         // `--custom` has it repeat every two weeks, to picture a custom repeat.
-        rent.recurrence = CommandLine.arguments.contains("--custom")
-            ? Recurrence(every: 2, unit: .week) : .monthly
+        rent.recurrence = customRepeat ? Recurrence(every: 2, unit: .week) : .monthly
         events.append(rent)
         // Thesis deadline first, as in the README's pictures.
         for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
