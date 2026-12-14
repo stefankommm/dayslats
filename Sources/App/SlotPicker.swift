@@ -250,7 +250,7 @@ struct DockButton: View {
                 .background(Color.primary.opacity(fill).animation(Motion.hover, value: fill))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
-                .animation(.snappy(duration: 0.16)) {
+                .animation(Motion.press) {
                     $0.scaleEffect(configuration.isPressed && !Motion.still ? 0.96 : 1)
                 }
         }

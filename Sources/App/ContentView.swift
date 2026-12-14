@@ -339,11 +339,9 @@ struct Studio: View {
                 })
             }
             .frame(width: Self.width)
-            // The widget panel and the Repeat row change height: the rows
-            // under them move with them.
+            // The widget panel changes height: the rows under it move with it.
             .animation(Motion.settle, value: event.slot)
             .animation(Motion.settle, value: model.placedSlots)
-            .animation(Motion.quick, value: event.recurrence)
             .padding(.horizontal, 28)
             .padding(.top, 20)
             .padding(.bottom, 28)
@@ -783,23 +781,32 @@ struct RepeatField: View {
         let isCustom = custom.wrappedValue && event.recurrence != nil
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
+                // Each choice is made in an animation of its own, so the rows
+                // under this one, in the window and in the sheet, move with
+                // the lines that come and go here.
                 Chip(label: "Never", selected: event.recurrence == nil, slide: choice) {
-                    custom.wrappedValue = false
-                    choose(nil)
+                    withAnimation(Motion.quick) {
+                        custom.wrappedValue = false
+                        choose(nil)
+                    }
                 }
                 ForEach(Self.presets, id: \.label) { preset in
                     Chip(
                         label: preset.label, selected: !isCustom && event.recurrence == preset.value,
                         slide: choice
                     ) {
-                        custom.wrappedValue = false
-                        choose(preset.value)
+                        withAnimation(Motion.quick) {
+                            custom.wrappedValue = false
+                            choose(preset.value)
+                        }
                     }
                 }
                 Chip(label: "Custom", selected: isCustom, slide: choice) {
-                    withAnimation(Motion.quick) { custom.wrappedValue = true }
-                    // Starts from the repeat it has, or from a fortnight.
-                    if event.recurrence == nil { choose(Recurrence(every: 2, unit: .week)) }
+                    withAnimation(Motion.quick) {
+                        custom.wrappedValue = true
+                        // Starts from the repeat it has, or from a fortnight.
+                        if event.recurrence == nil { choose(Recurrence(every: 2, unit: .week)) }
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
