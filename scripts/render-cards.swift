@@ -5,7 +5,8 @@
 //   build/render-cards docs/cards-dark.png --dark
 // Add `--up` to draw events that count up, `--milestone` to draw them on the
 // day each reaches a milestone, `--wide` for the medium widget and `--list`
-// for the rows of the All events widget. Nothing is put on screen: the
+// for the rows of the All events widget. `--runs` compares current runs to
+// past ones on medium cards. Nothing is put on screen: the
 // picture is drawn straight into a file.
 import AppKit
 import SwiftUI
@@ -89,7 +90,7 @@ struct RenderCards {
     static func main() {
         let args = CommandLine.arguments
         guard args.count > 1 else {
-            fatalError("usage: render-cards out.png [--dark] [--up] [--milestone] [--wide] [--list]")
+            fatalError("usage: render-cards out.png [--dark] [--up] [--milestone] [--wide] [--list] [--runs]")
         }
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
@@ -128,10 +129,24 @@ struct RenderCards {
             make("Product launch", "flag.checkered", "#F5B700", .ring, left: 3, span: 30),
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
         ]
-        let events = args.contains("--up") || reached ? counting : countdowns
+        let runs = args.contains("--runs")
+        var events = args.contains("--up") || reached ? counting : countdowns
+        if runs {
+            func again(_ event: CountdownEvent, after days: Int) -> CountdownEvent {
+                var copy = event
+                copy.start = cal.date(byAdding: .day, value: -days, to: event.start)!
+                copy.startOver(on: event.start, at: today)
+                return copy
+            }
+            events = [
+                again(since("Smoke-free", "leaf.fill", "#12735F", .bar, days: 128), after: 104),
+                again(since("Last outage", "bolt.fill", "#2346E8", .dots, days: 74), after: 128),
+                again(since("Running streak", "figure.run", "#17171C", .ring, days: 23), after: 18),
+            ]
+        }
         let renderer = ImageRenderer(content: Sheet(
             events: events, now: Date(), dark: args.contains("--dark"),
-            wide: args.contains("--wide"), list: args.contains("--list")))
+            wide: runs || args.contains("--wide"), list: args.contains("--list")))
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
