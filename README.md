@@ -81,7 +81,10 @@ step needs `python3`.
 
 ## Using Dayslats
 
-1. Open Dayslats and press **New Event** (or ⌘N).
+Dayslats starts with one example event, New Year. Press **Set Up Widget** on it
+to try a widget straight away, change it, or delete it. For an event of your own:
+
+1. Press **New Event** (or ⌘N).
 2. Give it a name and an end date, then press **Add Event**. **Give it a
    desktop widget** starts ticked for your first widget; leave it so.
 3. Pick a style, a colour and an icon. The small and medium widgets at the top

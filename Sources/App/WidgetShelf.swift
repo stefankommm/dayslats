@@ -24,7 +24,9 @@ struct WidgetShelf: View {
         // The selected event: an empty slot can take it, whether or not it
         // has a slot already.
         let candidate = model.events.first { $0.id == model.selection }
-        let inUse = model.events.contains { $0.slot != nil }
+        // A widget that is out counts too: unassigned, it is still on the
+        // desktop, and the shelf is where it can be given an event again.
+        let inUse = model.events.contains { $0.slot != nil } || !model.placedSlots.isEmpty
         let open = chosen.wrappedValue ?? (Snapshot.isDemo ? nil : remembered) ?? inUse
 
         VStack(alignment: .leading, spacing: 0) {

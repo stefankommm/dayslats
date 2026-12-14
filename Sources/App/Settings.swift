@@ -73,6 +73,7 @@ final class Preferences: ObservableObject {
 /// The Settings window (⌘,): one short page in the same rows as the studio.
 struct SettingsView: View {
     @ObservedObject private var preferences = Preferences.shared
+    @Environment(\.colorSchemeContrast) private var contrast
 
     static let labelWidth: CGFloat = 96
 
@@ -110,6 +111,8 @@ struct SettingsView: View {
         .padding(.top, 22)
         .padding(.bottom, 26)
         .fixedSize()
+        // A scene of its own: the main window's outlines do not reach it.
+        .environment(\.strongEdges, contrast == .increased || Snapshot.contrast)
     }
 
     private func row<Content: View>(

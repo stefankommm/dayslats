@@ -923,12 +923,16 @@ struct DesktopDock: View {
                     .padding(.leading, 2)
                 }
                 Spacer(minLength: 8)
-                DockButton(label: "Change Slot", chevron: true, held: picking.wrappedValue) { picking.wrappedValue = true }
-                    .help("Assign this event to a different slot")
-                    .accessibilityLabel("Change slot")
-                    .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
-                        picker("Move to slot")
-                    }
+                // Not for the first widget of all: four slots with nothing
+                // to tell them apart looked like a choice that had to be made.
+                if model.events.contains(where: { $0.slot != nil && $0.id != event.id }) || !model.placedSlots.isEmpty {
+                    DockButton(label: "Change Slot", chevron: true, held: picking.wrappedValue) { picking.wrappedValue = true }
+                        .help("Assign this event to a different slot")
+                        .accessibilityLabel("Change slot")
+                        .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
+                            picker("Move to slot")
+                        }
+                }
                 // Not "Remove": next to the bin that read as removing the
                 // event, and the widget itself stays where it is.
                 DockButton(label: "Unassign", quiet: true) {
@@ -984,9 +988,7 @@ struct DesktopDock: View {
         if let spare {
             return "Once the widget is placed, a green tick shows here. Or use **Change Slot**: your Slot \(spare) widget is placed and empty."
         }
-        return model.placedSlots.isEmpty
-            ? "Once the widget is placed, a green tick shows here."
-            : "Once the widget is placed, a green tick shows here. Or use **Change Slot** to take over a widget you have already placed."
+        return "Once the widget is placed, a green tick shows here."
     }
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
@@ -1139,7 +1141,9 @@ struct RepeatField: View {
     ]
 
     var body: some View {
-        let isCustom = custom.wrappedValue && event.recurrence != nil
+        // Also where a repeat that has no name came back by Undo, which
+        // does not pass through the choice made here.
+        let isCustom = event.recurrence.map { custom.wrappedValue || !Recurrence.presets.contains($0) } ?? false
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 // Each choice is made in an animation of its own, so the rows
