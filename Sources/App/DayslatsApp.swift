@@ -268,7 +268,8 @@ struct EventCommands: Commands {
 /// same demo events and stays open. Add `--select=N` to select the Nth event,
 /// `--new` to show the New Event sheet, `--calendar` to open the end date's
 /// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
-/// slots or `--placed` to act as if the Slot 1 widget were on the desktop. A
+/// slots or `--placed` to act as if the Slot 1 widget were on the desktop
+/// (`--placed=1,3` for the widgets of other slots). A
 /// popover is a window of its own: add `--screen` to take the picture off the
 /// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
@@ -288,8 +289,13 @@ enum Snapshot {
         CommandLine.arguments.first { $0.hasPrefix("--taken=") }.flatMap { Int($0.dropFirst(8)) } ?? 1
     }()
 
-    /// `--placed` pretends the Slot 1 widget is already on the desktop.
-    static let placedSlots: Set<Int> = CommandLine.arguments.contains("--placed") ? [1] : []
+    /// `--placed` pretends the Slot 1 widget is already on the desktop, and
+    /// `--placed=1,3` the widgets of those slots.
+    static let placedSlots: Set<Int> = {
+        if CommandLine.arguments.contains("--placed") { return [1] }
+        let list = CommandLine.arguments.first { $0.hasPrefix("--placed=") }?.dropFirst(9) ?? ""
+        return Set(list.split(separator: ",").compactMap { Int($0) })
+    }()
 
     static let selectIndex: Int? = {
         // One word, "--select=3": AppKit takes a bare "3" for a file to open.
