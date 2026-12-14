@@ -42,17 +42,22 @@ final class AppModel: ObservableObject {
         let loaded: [CountdownEvent]
         if Snapshot.isDemo {
             loaded = Snapshot.demoEvents
-        } else if !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
-            loaded = [EventStore.sample]
-            unsaved = true
         } else {
             do {
-                loaded = try EventStore.read()
+                if let stored = try EventStore.read() {
+                    loaded = stored
+                } else {
+                    // No file yet: the first launch.
+                    loaded = [EventStore.sample]
+                    unsaved = true
+                }
             } catch {
                 // A save would write over a file that may still be mended:
                 // only once a copy of it is safely next to it.
-                canSave = EventStore.keepUnreadableFile()
+                let copy = EventStore.keepUnreadableFile()
+                canSave = copy != nil
                 loaded = []
+                DispatchQueue.main.async { Self.reportUnreadableFile(copy: copy) }
             }
         }
         events = loaded
@@ -82,6 +87,18 @@ final class AppModel: ObservableObject {
             // A widget that last found no events is not asking again by itself.
             WidgetCenter.shared.reloadAllTimelines()
         }
+    }
+
+    /// Says why the list is empty, rather than leave it looking as if the
+    /// events were never there.
+    private static func reportUnreadableFile(copy: URL?) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Dayslats could not read your events"
+        alert.informativeText = copy.map {
+            "The events file is damaged, so the list starts empty. A copy of the file was kept as “\($0.lastPathComponent)” in \($0.deletingLastPathComponent().path)."
+        } ?? "The events file at \(EventStore.fileURL.path) cannot be read or copied. Nothing you change now will be saved, so that the file is left as it is."
+        alert.runModal()
     }
 
     private func refresh() {
