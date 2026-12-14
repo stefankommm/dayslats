@@ -148,6 +148,8 @@ struct SlotPicker: View {
     /// words, so that the tick and the ring are not the only way to tell.
     private func heading(_ slot: Int, occupied: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
+        // As on the shelf: an empty slot with no widget out is only its number.
+        if !occupied && !placed { return String(localized: "Slot \(slot)") }
         let status = occupied && placed ? String(localized: "Showing")
             : placed ? String(localized: "Placed") : String(localized: "Not placed")
         return String(localized: "Slot \(slot)") + " · " + status
