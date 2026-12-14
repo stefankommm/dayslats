@@ -83,13 +83,15 @@ struct EmptyHint: View {
 
 struct SingleEventView: View {
     @Environment(\.widgetFamily) private var family
+    /// False while macOS draws the widget faded or tinted, without its colour.
+    @Environment(\.showsWidgetContainerBackground) private var hasSurface
     let event: CountdownEvent?
     let date: Date
     let hint: String
 
     var body: some View {
         if let event {
-            EventCard(event: event, now: date, wide: family != .systemSmall)
+            EventCard(event: event, now: date, wide: family != .systemSmall, hasSurface: hasSurface)
                 .containerBackground(for: .widget) { EventSurface(event: event, now: date) }
                 .widgetURL(event.link)
         } else {
