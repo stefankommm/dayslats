@@ -63,6 +63,7 @@ struct SingleEventView: View {
         if let event {
             EventCard(event: event, now: date, wide: family != .systemSmall)
                 .containerBackground(for: .widget) { EventSurface(event: event, now: date) }
+                .widgetURL(event.link)
         } else {
             EmptyHint(text: hint)
                 .containerBackground(.fill.tertiary, for: .widget)
@@ -83,7 +84,9 @@ struct ListView: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(events) { event in
-                        EventStrip(event: event, now: entry.date)
+                        Link(destination: event.link) {
+                            EventStrip(event: event, now: entry.date)
+                        }
                     }
                     Spacer(minLength: 0)
                 }

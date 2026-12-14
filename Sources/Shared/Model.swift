@@ -30,6 +30,9 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// Which "Slot N" widget shows this event (1...slotCount), or nil for none.
     var slot: Int? = nil
 
+    /// What a click on this event's widget opens: the app, on this event.
+    var link: URL { URL(string: "dayslats://event/\(id.uuidString)")! }
+
     /// The name to show: never blank.
     var displayTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : title
