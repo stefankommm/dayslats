@@ -123,7 +123,7 @@ struct EventCard: View {
     private var ink: AnyShapeStyle {
         hasSurface ? AnyShapeStyle(event.onSurface) : AnyShapeStyle(.primary)
     }
-    private var headlineText: (value: String, unit: String) { event.headline(at: now) }
+    private var headlineText: Headline { event.headline(at: now) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -191,7 +191,7 @@ struct EventCard: View {
             unit
             Spacer(minLength: 0)
             if wide && showPercent {
-                Text("\(Int((progress * 100).rounded()))%")
+                Text(progress.formatted(.percent.precision(.fractionLength(0))))
                     .font(Face.text(12))
                     .opacity(0.85)
             }
