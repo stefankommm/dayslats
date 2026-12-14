@@ -64,9 +64,13 @@ struct Recurrence: Codable, Hashable {
     /// The most a custom repeat can be set to.
     static let longest = 999
 
+    /// The least a repeat can be set to. Every day would not count down: the
+    /// event would read "Today" on each of its days.
+    var least: Int { unit == .day ? 2 : 1 }
+
     /// `every`, kept to a count that can be stepped by: a file edited by hand
     /// could hold zero.
-    var count: Int { min(Self.longest, max(1, every)) }
+    var count: Int { min(Self.longest, max(least, every)) }
 
     /// "monthly", or "every 10 days": reads on after "Repeats".
     var phrase: String {

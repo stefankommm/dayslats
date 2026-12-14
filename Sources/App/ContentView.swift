@@ -933,7 +933,7 @@ struct RepeatField: View {
                 let digits = String(text.filter { ("0"..."9").contains($0) }.prefix(3))
                 guard digits != typed.wrappedValue else { return }
                 typed.wrappedValue = digits
-                if let number = Int(digits), number >= 1, number != recurrence.count {
+                if let number = Int(digits), number >= recurrence.least, number != recurrence.count {
                     choose(Recurrence(every: number, unit: recurrence.unit), whileTyping: true)
                 }
             })
@@ -981,7 +981,7 @@ struct RepeatField: View {
 
     /// A step down or up. Greyed out at either end of what the count can be.
     private func nudge(_ symbol: String, _ label: String, to count: Int, of recurrence: Recurrence) -> some View {
-        let possible = (1...Recurrence.longest).contains(count)
+        let possible = (recurrence.least...Recurrence.longest).contains(count)
         return Button {
             choose(Recurrence(every: count, unit: recurrence.unit))
         } label: {
