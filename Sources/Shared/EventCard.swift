@@ -36,11 +36,19 @@ extension Color {
         self.init(.sRGB, red: r, green: g, blue: b)
     }
 
+    /// Reads the hex digits and skips anything else, such as the leading "#".
+    /// Cards ask for this several times each time they are drawn, so it works
+    /// on the bytes and makes no objects.
     static func rgb(_ hex: String) -> (Double, Double, Double) {
-        var text = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("#") { text.removeFirst() }
-        var value: UInt64 = 0
-        Scanner(string: text).scanHexInt64(&value)
+        var value: UInt32 = 0
+        for byte in hex.utf8 {
+            switch byte {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"): value = value << 4 | UInt32(byte - UInt8(ascii: "0"))
+            case UInt8(ascii: "A")...UInt8(ascii: "F"): value = value << 4 | UInt32(byte - UInt8(ascii: "A") + 10)
+            case UInt8(ascii: "a")...UInt8(ascii: "f"): value = value << 4 | UInt32(byte - UInt8(ascii: "a") + 10)
+            default: continue
+            }
+        }
         return (
             Double((value >> 16) & 0xFF) / 255,
             Double((value >> 8) & 0xFF) / 255,

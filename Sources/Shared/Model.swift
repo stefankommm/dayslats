@@ -5,6 +5,12 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// A style this version does not know, saved by a newer one, is drawn as
+    /// Slats. Otherwise that one event would make the whole file unreadable.
+    init(from decoder: Decoder) throws {
+        self = CardStyle(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .bar
+    }
+
     var label: String {
         switch self {
         case .bar: return "Slats"
@@ -16,6 +22,9 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Saved as JSON. A field added later has to be optional, as `slot` is: the
+/// events file of someone updating does not have it yet, and a file missing a
+/// field that is not optional cannot be read.
 struct CountdownEvent: Codable, Identifiable, Hashable {
     static let slotCount = 4
 
@@ -71,33 +80,56 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
 
 enum EventStore {
     /// The user's real home folder. Inside the sandboxed widget, the usual
-    /// home-directory APIs point at the widget's container instead.
-    static var realHome: URL {
+    /// home-directory APIs point at the widget's container instead. Looked up
+    /// once: `getpwuid` is not safe to call from several widgets at a time.
+    static let realHome: URL = {
         if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
             return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
         }
         return FileManager.default.homeDirectoryForCurrentUser
-    }
+    }()
 
-    static var fileURL: URL {
-        realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
-    }
+    static let fileURL = realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
 
-    static func load() -> [CountdownEvent] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+    /// The saved events, or none when there is no file or it cannot be read.
+    static func load() -> [CountdownEvent] { (try? read()) ?? [] }
+
+    /// The saved events, or nil when there is no file yet. Throws when there
+    /// is a file that cannot be read as events, or when it cannot be told
+    /// whether there is one.
+    static func read() throws -> [CountdownEvent]? {
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch let error as NSError
+            where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+            return nil
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([CountdownEvent].self, from: data)) ?? []
+        return try decoder.decode([CountdownEvent].self, from: data)
     }
 
-    static func save(_ events: [CountdownEvent]) {
+    /// Copies a file that could not be read next to itself under a name of its
+    /// own, so that a save may write over the original. Nil when the copy
+    /// could not be made.
+    static func keepUnreadableFile() -> URL? {
+        let stamp = Int(Date().timeIntervalSince1970)
+        let copy = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("events-unreadable-\(stamp).json")
+        return (try? FileManager.default.copyItem(at: fileURL, to: copy)) != nil ? copy : nil
+    }
+
+    /// False when the file could not be written.
+    @discardableResult
+    static func save(_ events: [CountdownEvent]) -> Bool {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(events) else { return }
+        guard let data = try? encoder.encode(events) else { return false }
         try? FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: fileURL, options: .atomic)
+        return (try? data.write(to: fileURL, options: .atomic)) != nil
     }
 
     /// Events still to come first (soonest on top), then finished ones.

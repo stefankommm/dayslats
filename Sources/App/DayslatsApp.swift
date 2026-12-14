@@ -29,25 +29,50 @@ final class AppModel: ObservableObject {
 
     private var lastDraft = CountdownEvent()
     private var pendingSave: DispatchWorkItem?
+    /// True from a change until it is on disk. A failed write leaves it set,
+    /// so leaving or quitting the app tries again.
+    private var unsaved = false
+    /// False while the events file is one that could not be read and could
+    /// not be copied aside: writing would destroy the only copy.
+    private var canSave = true
 
     private var timer: Timer?
 
     init() {
-        var loaded = Snapshot.isDemo ? Snapshot.demoEvents : EventStore.load()
-        if !Snapshot.isDemo, loaded.isEmpty, !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
-            loaded = [EventStore.sample]
-            EventStore.save(loaded)
+        let loaded: [CountdownEvent]
+        if Snapshot.isDemo {
+            loaded = Snapshot.demoEvents
+        } else {
+            do {
+                if let stored = try EventStore.read() {
+                    loaded = stored
+                } else {
+                    // No file yet: the first launch.
+                    loaded = [EventStore.sample]
+                    unsaved = true
+                }
+            } catch {
+                // A save would write over a file that may still be mended:
+                // only once a copy of it is safely next to it.
+                let copy = EventStore.keepUnreadableFile()
+                canSave = copy != nil
+                loaded = []
+                DispatchQueue.main.async { Self.reportUnreadableFile(copy: copy) }
+            }
         }
         events = loaded
         let sorted = EventStore.sorted(loaded, at: Date())
         selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil } ?? sorted.first)?.id
         newEventWaitingForWindow = Snapshot.opensNew
-        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
         let center = NotificationCenter.default
         center.addObserver(
+            forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.syncClock() }
+        center.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.saveNow() }
+        center.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.saveNow() }
         // Coming back to the app, say after dragging a widget out or after sleep.
         center.addObserver(
@@ -55,11 +80,50 @@ final class AppModel: ObservableObject {
         ) { [weak self] _ in self?.refresh() }
         refreshPlacements()
         Snapshot.scheduleIfRequested()
+        if unsaved {
+            // The first launch's sample event.
+            saveNow()
+        } else if !Snapshot.isDemo, !loaded.isEmpty {
+            // A widget that last found no events is not asking again by itself.
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    /// Says why the list is empty, rather than leave it looking as if the
+    /// events were never there.
+    private static func reportUnreadableFile(copy: URL?) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Dayslats could not read your events"
+        alert.informativeText = copy.map {
+            "The events file is damaged, so the list starts empty. A copy of the file was kept as “\($0.lastPathComponent)” in \($0.deletingLastPathComponent().path)."
+        } ?? "The events file at \(EventStore.fileURL.path) cannot be read or copied. Nothing you change now will be saved, so that the file is left as it is."
+        alert.runModal()
     }
 
     private func refresh() {
         now = Date()
         refreshPlacements()
+    }
+
+    /// Runs the minute clock only while the window can be seen. Closed,
+    /// minimised, hidden or covered by other windows, there is nothing to
+    /// redraw, and the app sleeps until it is looked at again.
+    private func syncClock() {
+        let onShow = mainWindowIsOpen && NSApplication.shared.occlusionState.contains(.visible)
+        if onShow, timer == nil {
+            refresh()
+            // Only the time: which widgets are placed is asked on coming into
+            // view and on coming back to the app, not every minute.
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.now = Date() }
+            // Lets macOS fire it together with other timers instead of waking for this one.
+            timer.tolerance = 5
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        } else if !onShow, timer != nil {
+            timer?.invalidate()
+            timer = nil
+        }
     }
 
     /// Asks WidgetKit which slot widgets the user has placed.
@@ -82,12 +146,16 @@ final class AppModel: ObservableObject {
     /// The window is up. A sheet has nothing to attach to before that.
     func windowAppeared() {
         mainWindowIsOpen = true
+        syncClock()
         guard newEventWaitingForWindow else { return }
         newEventWaitingForWindow = false
         DispatchQueue.main.async { [weak self] in self?.beginDraft() }
     }
 
-    func windowClosed() { mainWindowIsOpen = false }
+    func windowClosed() {
+        mainWindowIsOpen = false
+        syncClock()
+    }
 
     /// True from the window appearing until it is closed. Minimising it or
     /// hiding the app leaves it open: bringing it back does not make it
@@ -95,19 +163,23 @@ final class AppModel: ObservableObject {
     private var mainWindowIsOpen = false
 
     /// Typing a name or dragging in the colour picker changes the events many
-    /// times a second, so writes to disk and widget reloads wait for a pause.
+    /// times a second, so writes to disk and widget reloads wait for a pause:
+    /// long enough that a name typed with ordinary pauses is one reload, not
+    /// one per word. Leaving the app saves at once, so a widget on the desktop
+    /// is never behind when it is looked at.
     private func scheduleSave() {
+        unsaved = true
         pendingSave?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveNow() }
         pendingSave = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
     private func saveNow() {
-        guard pendingSave != nil else { return }
         pendingSave?.cancel()
         pendingSave = nil
-        EventStore.save(events)
+        guard unsaved, canSave, EventStore.save(events) else { return }
+        unsaved = false
         WidgetCenter.shared.reloadAllTimelines()
     }
 

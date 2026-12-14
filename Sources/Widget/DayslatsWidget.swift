@@ -13,23 +13,41 @@ struct DayslatsProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (DayslatsEntry) -> Void) {
         let events = EventStore.load()
-        completion(DayslatsEntry(date: Date(), events: events.isEmpty ? [EventStore.sample] : events))
+        // The sample is for the widget gallery only: on the desktop, no events
+        // means an empty widget, not somebody else's countdown.
+        completion(DayslatsEntry(
+            date: Date(), events: events.isEmpty && context.isPreview ? [EventStore.sample] : events))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<DayslatsEntry>) -> Void) {
-        let events = EventStore.load()
         let now = Date()
+        // A file that cannot be read may be readable later: look again in an hour.
+        let events: [CountdownEvent]
+        do {
+            events = try EventStore.read() ?? []
+        } catch {
+            completion(Timeline(
+                entries: [DayslatsEntry(date: now, events: [])], policy: .after(now.addingTimeInterval(3600))))
+            return
+        }
+        // Nothing to count: one entry, and no more work until the app saves
+        // an event and reloads the widgets.
+        guard !events.isEmpty else {
+            completion(Timeline(entries: [DayslatsEntry(date: now, events: events)], policy: .never))
+            return
+        }
         let cal = Calendar.current
         // One entry now, then one at the top of each of the next 24 hours, so the
         // day count flips at midnight and the percentage keeps moving.
         let nextHour = cal.nextDate(
             after: now, matching: DateComponents(minute: 0, second: 0),
             matchingPolicy: .nextTime) ?? now.addingTimeInterval(3600)
-        var entries = [DayslatsEntry(date: now, events: events)]
-        for hour in 0..<24 {
-            entries.append(DayslatsEntry(
-                date: nextHour.addingTimeInterval(Double(hour) * 3600), events: events))
-        }
+        let last = nextHour.addingTimeInterval(23 * 3600)
+        var dates = Set((0..<24).map { nextHour.addingTimeInterval(Double($0) * 3600) })
+        // And one the moment an event ends, where that is not on the hour, so
+        // it reads "Done" and Next up moves on without waiting for the hour.
+        dates.formUnion(events.map(\.end).filter { $0 > now && $0 < last })
+        let entries = ([now] + dates.sorted()).map { DayslatsEntry(date: $0, events: events) }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
 }
@@ -119,8 +137,8 @@ struct NextUpWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "local.dayslats.next", provider: DayslatsProvider()) { entry in
             SingleEventView(
-                event: EventStore.sorted(entry.events, at: entry.date)
-                    .first { !$0.isOver(at: entry.date) },
+                event: entry.events.lazy.filter { !$0.isOver(at: entry.date) }
+                    .min { $0.end < $1.end },
                 date: entry.date,
                 hint: "Nothing coming up.\nAdd an event in Dayslats")
         }
