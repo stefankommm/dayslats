@@ -230,7 +230,8 @@ final class AppModel: ObservableObject {
         guard events.contains(where: { $0.id == id }) else { return nil }
         return Binding(
             get: {
-                let event = self.events.first { $0.id == id } ?? self.lastDeleted ?? CountdownEvent()
+                let gone = self.lastDeleted.flatMap { $0.id == id ? $0 : nil }
+                let event = self.events.first { $0.id == id } ?? gone ?? CountdownEvent()
                 return event.resolved(at: self.now)
             },
             set: { updated in

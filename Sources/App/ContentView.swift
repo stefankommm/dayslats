@@ -202,7 +202,6 @@ struct Sidebar: View {
                     event: event, now: model.now, selected: model.selection == event.id, marker: marker)
             }
             .buttonStyle(Springy(scale: 0.985))
-            .transition(.opacity)
             .contextMenu {
                 Button("Delete Event…", role: .destructive) { model.requestDelete(event.id) }
             }
@@ -340,6 +339,11 @@ struct Studio: View {
                 })
             }
             .frame(width: Self.width)
+            // The widget panel and the Repeat row change height: the rows
+            // under them move with them.
+            .animation(Motion.settle, value: event.slot)
+            .animation(Motion.settle, value: model.placedSlots)
+            .animation(Motion.quick, value: event.recurrence)
             .padding(.horizontal, 28)
             .padding(.top, 20)
             .padding(.bottom, 28)
@@ -369,11 +373,11 @@ struct Studio: View {
                 // A field shows up under the pointer, so the name reads as editable.
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.primary.opacity(nameFocused ? 0.06 : nameHovered.wrappedValue ? 0.045 : 0)))
+                        .fill(Color.primary.opacity(nameFocused ? 0.06 : nameHovered.wrappedValue ? 0.045 : 0))
+                        .animation(Motion.hover, value: nameHovered.wrappedValue)
+                        .animation(Motion.hover, value: nameFocused))
                 .padding(.leading, -8)
                 .onHover { nameHovered.wrappedValue = $0 }
-                .animation(Motion.hover, value: nameHovered.wrappedValue)
-                .animation(Motion.hover, value: nameFocused)
                 // Return or Escape ends the edit and gives the arrow keys back to the list.
                 .onSubmit { model.sidebarFocusRequests += 1 }
                 .onExitCommand { model.sidebarFocusRequests += 1 }
@@ -508,8 +512,6 @@ struct WidgetTray: View {
         .background(Color.primary.opacity(0.045))
         .clipShape(shape)
         .hairline(shape)
-        .animation(Motion.settle, value: event.slot)
-        .animation(Motion.settle, value: model.placedSlots)
     }
 
     private func preview(wide: Bool, caption: String) -> some View {
@@ -795,7 +797,7 @@ struct RepeatField: View {
                     }
                 }
                 Chip(label: "Custom", selected: isCustom, slide: choice) {
-                    custom.wrappedValue = true
+                    withAnimation(Motion.quick) { custom.wrappedValue = true }
                     // Starts from the repeat it has, or from a fortnight.
                     if event.recurrence == nil { choose(Recurrence(every: 2, unit: .week)) }
                 }
@@ -1125,7 +1127,7 @@ struct SwatchPicker: View {
                                 }
                             }
                             // Grows a little under the pointer, like a paint chip picked up.
-                            .animation(Motion.still ? nil : Motion.hover) { $0.scaleEffect(hovered ? 1.14 : 1) }
+                            .animation(Motion.hover) { $0.scaleEffect(hovered && !Motion.still ? 1.14 : 1) }
                             .contentShape(Circle())
                     }
                 }

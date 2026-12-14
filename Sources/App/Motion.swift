@@ -29,10 +29,10 @@ struct Springy: ButtonStyle {
     var disabled = 0.4
 
     func makeBody(configuration: Configuration) -> some View {
-        Label(configuration: configuration, scale: scale, disabled: disabled)
+        Pressed(configuration: configuration, scale: scale, disabled: disabled)
     }
 
-    private struct Label: View {
+    private struct Pressed: View {
         let configuration: Configuration
         let scale: CGFloat
         let disabled: Double
@@ -43,8 +43,8 @@ struct Springy: ButtonStyle {
                 .opacity(enabled ? 1 : disabled)
                 // Only the give is animated here. What the click changes
                 // inside the label keeps its own timing.
-                .animation(Motion.still ? nil : .snappy(duration: 0.16)) {
-                    $0.scaleEffect(configuration.isPressed ? scale : 1)
+                .animation(.snappy(duration: 0.16)) {
+                    $0.scaleEffect(configuration.isPressed && !Motion.still ? scale : 1)
                 }
         }
     }
@@ -102,7 +102,10 @@ struct Tilt: ViewModifier {
             .onContinuousHover(coordinateSpace: .local) { phase in
                 switch phase {
                 case .active(let point):
-                    guard !Motion.still else { return }
+                    guard !Motion.still else {
+                        lean.wrappedValue = .zero
+                        return
+                    }
                     let towards = CGSize(
                         width: min(1, max(-1, point.x / size.width * 2 - 1)),
                         height: min(1, max(-1, point.y / size.height * 2 - 1)))
@@ -110,7 +113,7 @@ struct Tilt: ViewModifier {
                         lean.wrappedValue = towards
                     }
                 case .ended:
-                    withAnimation(.snappy(duration: 0.45)) { lean.wrappedValue = .zero }
+                    withAnimation(Motion.still ? nil : .snappy(duration: 0.45)) { lean.wrappedValue = .zero }
                 }
             }
     }
