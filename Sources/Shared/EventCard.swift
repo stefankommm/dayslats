@@ -92,12 +92,13 @@ extension CountdownEvent {
     var onSurface: Color { surfaceIsLight ? Stock.ink : .white }
 
     /// The event as one spoken sentence: "Rent, 18 days left, 42 percent
-    /// done, repeats monthly".
+    /// gone, repeats monthly". "Gone" as the cards say it: "done" is the
+    /// word for an event on its end day.
     func spoken(at now: Date) -> String {
         let h = headline(at: now)
         var parts = [displayTitle, h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"]
         if !isOver(at: now) {
-            parts.append(String(localized: "\(Int((progress(at: now) * 100).rounded())) percent done"))
+            parts.append(String(localized: "\(Int((progress(at: now) * 100).rounded())) percent gone"))
         }
         if let recurrence { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
         return parts.joined(separator: ", ")

@@ -139,9 +139,9 @@ struct SlotPicker: View {
     private func caption(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
         // The widget shelf's words: an event is assigned, a widget is placed.
-        if current { return placed ? "Showing now" : "Assigned · widget not placed" }
+        if current { return placed ? "Showing" : "Assigned · not placed" }
         if let occupant { return "Replaces \(occupant.displayTitle)" }
-        return placed ? "Unassigned · widget placed" : "Unassigned"
+        return placed ? "Unassigned · placed" : "Unassigned · not placed"
     }
 
     private func spoken(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {

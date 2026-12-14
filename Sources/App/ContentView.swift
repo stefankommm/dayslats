@@ -418,8 +418,11 @@ struct Sidebar: View {
     }
 
     private func spoken(_ event: CountdownEvent) -> String {
-        let text = String(
-            localized: "\(event.spoken(at: model.now)), ends \(event.end.formatted(date: .long, time: .omitted))")
+        let day = event.end.formatted(date: .long, time: .omitted)
+        // A repeating event on its end day is due, not over.
+        let text = event.isOver(at: model.now) && event.recurrence == nil
+            ? String(localized: "\(event.spoken(at: model.now)), ended \(day)")
+            : String(localized: "\(event.spoken(at: model.now)), ends \(day)")
         guard let slot = event.slot else { return text }
         return model.placedSlots.contains(slot)
             ? String(localized: "\(text), showing in the Slot \(slot) widget")

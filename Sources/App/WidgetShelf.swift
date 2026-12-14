@@ -184,15 +184,14 @@ private struct ShelfRow: View {
             : String(localized: "Assigns \(candidate.displayTitle) to this widget")
     }
 
-    /// Two things, each in its own words: an event is assigned to a slot or
-    /// the slot is unassigned, and the slot's widget is placed or not. "Added"
-    /// could have meant either.
+    /// The widget's side of it, after "Slot N": the line above already says
+    /// which event is assigned, or "No event". Short, so that it is not cut
+    /// off in the narrowest sidebar beside the tick.
     private var status: String {
         switch (occupant != nil, placed) {
-        case (true, true): return String(localized: "Showing now")
-        case (true, false): return String(localized: "Widget not placed")
-        case (false, true): return String(localized: "Placed, unassigned")
-        case (false, false): return String(localized: "Unassigned")
+        case (true, true): return String(localized: "Showing")
+        case (false, true): return String(localized: "Placed")
+        case (_, false): return String(localized: "Not placed")
         }
     }
 
@@ -251,7 +250,7 @@ struct SlotBadge: View {
             .animation(Motion.quick, value: showing)
             .help(showing
                 ? "Showing in your Slot \(slot) widget"
-                : "Has the Slot \(slot) widget, which is not placed yet")
+                : "Assigned to the Slot \(slot) widget, which is not placed yet")
             // The row says it, in its one sentence.
             .accessibilityHidden(true)
     }

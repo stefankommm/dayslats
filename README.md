@@ -93,7 +93,7 @@ Changes are saved as you make them, and every one of them can be undone with
 event. A name you type or a colour you drag is one step.
 
 The **Event** menu works on the selected event: Rename (or Return in the
-list), Duplicate (⌘D), Set Up Widget or Unassign from Widget, and Delete (⌘⌫).
+list), Duplicate (⌘D), Set Up Widget or Unassign from Widget, and Delete Event (⌘⌫).
 Right-click an event in the list to rename, duplicate or delete it. Tab reaches the style, colour
 and icon rows, where the arrow keys move the choice.
 
