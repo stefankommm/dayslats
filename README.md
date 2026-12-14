@@ -23,6 +23,9 @@ widgets.
   shows the days left and how much of the wait is already behind you.
 - **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
   every week, month or year, or every so many days.
+- **Counting up.** The days since you quit smoking, started the job or moved
+  in. A count-up never ends: it works its way from one milestone to the next,
+  100 days, a year, two years.
 - **Desktop and Notification Centre widgets**, small and medium, plus a list
   of all events in medium and large.
 - **Five card styles and nine colours**, or any colour of your own.
@@ -117,6 +120,41 @@ Rounds are counted from the dates you gave, so rent due on the 31st falls on
 A finished countdown can be set to repeat as well; it picks up at the round
 that is running now.
 
+### Counting up
+
+Some dates are behind you and worth keeping count of: the first day at a new
+job, a last cigarette, the day you moved in. In the New Event sheet choose
+**Count up from** and give the day it started, today or earlier. A count-up
+has no end date and no repeat, and never moves to Finished; the sidebar keeps
+these events in a group of their own, **Counting up**, under the countdowns.
+**Counts**, in the window, turns a countdown into a count-up and back.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-dark.png">
+  <img src="docs/count-up-light.png" alt="A count-up selected in the Dayslats window: 128 days since, on the way to 200">
+</picture>
+
+With no end to measure against, the cards draw the way to the next milestone:
+10, 30, 50, 100 and 200 days, then every anniversary. The slats fill towards
+100 days and start over towards 200. The medium widget names the milestone
+ahead and the day it falls on.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-cards-dark.png">
+  <img src="docs/count-up-cards-light.png" alt="Count-ups in the five card styles">
+</picture>
+
+On the day itself the card reads **100 days today**, or **2 years today**, and
+the row in the list says the same. The next day it is back to counting.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-milestone-cards-dark.png">
+  <img src="docs/count-up-milestone-cards-light.png" alt="The same five cards on a milestone day">
+</picture>
+
+A count-up takes a slot widget like any other event. **Next up** leaves
+count-ups out, and **All events** lists them after the countdowns.
+
 ### Widgets
 
 ![The three steps Dayslats shows for placing a widget](docs/widget-setup.png)
@@ -129,8 +167,8 @@ the desktop or into Notification Centre.
 | Widget | Shows |
 | --- | --- |
 | Slot 1 to Slot 4 | Always the event you assign to that slot in the app |
-| Next up | Changes by itself: whichever event ends soonest, of those still counting down |
-| All events | A list of your countdowns, soonest first, and how many more there are |
+| Next up | Changes by itself: whichever countdown ends soonest, of those still counting down |
+| All events | A list of your countdowns, soonest first, then your count-ups, and how many more there are |
 
 **Widgets**, at the foot of the sidebar, lists all four slots: which event each
 one holds, and whether its widget has been placed yet. A green tick means the
