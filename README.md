@@ -25,7 +25,7 @@ widgets.
   every week, month or year, or every so many days.
 - **Counting up.** The days since you quit smoking, started the job or moved
   in. A count-up never ends: it works its way from one milestone to the next,
-  100 days, a year, two years.
+  100 days, a year, two years. Start over at any time and keep the past runs.
 - **Desktop and Notification Centre widgets**, small and medium, plus a list
   of all events in medium and large.
 - **Five card styles and nine colours**, or any colour of your own.
@@ -131,21 +131,22 @@ these events in a group of their own, **Counting up**, under the countdowns.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-dark.png">
-  <img src="docs/count-up-light.png" alt="A count-up selected in the Dayslats window: 128 days since, on the way to 200">
+  <img src="docs/count-up-light.png" alt="Smoke-free for 128 days, with seven past runs drawn as slats">
 </picture>
 
 With no end to measure against, the cards draw the way to the next milestone:
 10, 30, 50, 100 and 200 days, then every anniversary. The slats fill towards
-100 days and start over towards 200. The medium widget names the milestone
-ahead and the day it falls on.
+100 days and start over towards 200. The **Since** row gives the next
+milestone and the day it falls on.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-cards-dark.png">
   <img src="docs/count-up-cards-light.png" alt="Count-ups in the five card styles">
 </picture>
 
-On the day itself the card reads **100 days today**, or **2 years today**, and
-the row in the list says the same. The next day it is back to counting.
+On the day itself a small diamond marks the milestone. The card reads
+**100 days today**, or **2 years today**, and the row in the list says the
+same. The next day it is back to counting.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-milestone-cards-dark.png">
@@ -154,6 +155,33 @@ the row in the list says the same. The next day it is back to counting.
 
 A count-up takes a slot widget like any other event. **Next up** leaves
 count-ups out, and **All events** lists them after the countdowns.
+
+#### Starting over
+
+Watered the plants again? Choose **Start Over…** beside the start date,
+in the **Event** menu (⇧⌘R) or by right-clicking the event in the sidebar.
+Choose today or any day back to the current start. Dayslats saves the run's
+dates and length, then counts from the day you chose. To correct a date
+without saving a run, click the date in **Since** instead.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-start-over-dark.png">
+  <img src="docs/count-up-start-over-light.png" alt="Start Over with today selected and a 128-day run to save">
+</picture>
+
+**Past runs** keeps the last 100 completed runs. Taller slats mean longer
+runs. The last slat, in full colour, is the current run. The best, count
+and average cover just the completed ones. Scroll sideways to see older
+runs, hover over a slat for its dates, or right-click it to **Remove Run**.
+⌘Z undoes either starting over or removing a run.
+
+Once the current run passes the longest saved one, the medium widget
+reads **Best run yet**. Until then it shows the previous best where it fits.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-runs-dark.png">
+  <img src="docs/count-up-runs-light.png" alt="Medium cards showing Best run yet and a previous best of 128 days">
+</picture>
 
 ### Widgets
 
