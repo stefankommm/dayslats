@@ -110,6 +110,9 @@ To show an event in a different slot widget, use **Change**; **Remove** takes
 it off its widget. The **Next up** and **All events** widgets fill themselves
 in and need no setup.
 
+Click a widget to open Dayslats on the event it shows; in **All events**, click
+a row.
+
 ## How it works
 
 ```
