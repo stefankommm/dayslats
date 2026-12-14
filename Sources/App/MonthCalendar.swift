@@ -10,6 +10,8 @@ struct MonthCalendar: View {
     @Binding var date: Date
     /// Days before this one cannot be chosen.
     let earliest: Date?
+    /// Nor can days after this one: a count-up starts today at the latest.
+    let latest: Date?
     /// The event's colour and the type colour that reads on it.
     let tint: Color
     let onTint: Color
@@ -34,16 +36,19 @@ struct MonthCalendar: View {
     private var calendar: Calendar { Calendar.current }
 
     init(
-        date: Binding<Date>, earliest: Date?, tint: Color, onTint: Color,
+        date: Binding<Date>, earliest: Date?, latest: Date? = nil, tint: Color, onTint: Color,
         close: @escaping () -> Void
     ) {
         _date = date
         self.earliest = earliest.map { Calendar.current.startOfDay(for: $0) }
+        self.latest = latest.map { Calendar.current.startOfDay(for: $0) }
         self.tint = tint
         self.onTint = onTint
         self.close = close
         cursor = State(
-            initialValue: max(Calendar.current.startOfDay(for: date.wrappedValue), self.earliest ?? .distantPast))
+            initialValue: min(
+                max(Calendar.current.startOfDay(for: date.wrappedValue), self.earliest ?? .distantPast),
+                self.latest ?? .distantFuture))
     }
 
     var body: some View {
@@ -102,6 +107,7 @@ struct MonthCalendar: View {
             stepButton("chevron.backward", "Previous month") { show(monthsAway: -1) }
                 .disabled(!canGoBack)
             stepButton("chevron.forward", "Next month") { show(monthsAway: 1) }
+                .disabled(!canGoForward)
         }
     }
 
@@ -175,6 +181,7 @@ struct MonthCalendar: View {
                     .animation(Motion.quick, value: month)
                     .accessibilityHidden(true)
                 stepButton("chevron.forward", "Forward one year") { show(monthsAway: 12) }
+                    .disabled(!canGoForwardAYear)
             }
         }
         .padding(.top, 4)
@@ -227,7 +234,9 @@ struct MonthCalendar: View {
         // either side can be, and must not look as if they could not.
         .opacity(allowed ? (inMonth ? 1 : 0.42) : 0.2)
         .disabled(!allowed)
-        .help(allowed ? "" : "An event ends after it starts: this day is too early")
+        .help(allowed ? "" : tooLate(day)
+            ? "A count-up starts today or earlier: this day is still to come"
+            : "An event ends after it starts: this day is too early")
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + (today ? ", today" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -262,7 +271,20 @@ struct MonthCalendar: View {
     }
 
     private func allows(_ day: Date) -> Bool {
-        earliest.map { day >= $0 } ?? true
+        (earliest.map { day >= $0 } ?? true) && !tooLate(day)
+    }
+
+    private func tooLate(_ day: Date) -> Bool { latest.map { day > $0 } ?? false }
+
+    /// False once the month on show holds the latest day that can be chosen.
+    private var canGoForward: Bool {
+        latest.map { month < Self.monthStart(of: $0) } ?? true
+    }
+
+    /// False where a year on would land after the latest day.
+    private var canGoForwardAYear: Bool {
+        guard let latest, let on = calendar.date(byAdding: .month, value: 12, to: month) else { return true }
+        return on <= Self.monthStart(of: latest)
     }
 
     /// The first day of the month on show: the highlighted day's month.
@@ -302,7 +324,7 @@ struct MonthCalendar: View {
     /// Highlights a day, held to midnight and to the days that can be chosen.
     private func highlight(_ day: Date?) {
         guard let day else { return }
-        let next = max(calendar.startOfDay(for: day), earliest ?? .distantPast)
+        let next = min(max(calendar.startOfDay(for: day), earliest ?? .distantPast), latest ?? .distantFuture)
         if Self.monthStart(of: next) != month { turned.wrappedValue = next > cursor.wrappedValue ? 1 : -1 }
         cursor.wrappedValue = next
     }
