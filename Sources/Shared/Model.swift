@@ -101,7 +101,8 @@ enum EventStore {
         let data: Data
         do {
             data = try Data(contentsOf: fileURL)
-        } catch CocoaError.fileReadNoSuchFile {
+        } catch let error as NSError
+            where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
             return nil
         }
         let decoder = JSONDecoder()
