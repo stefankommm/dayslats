@@ -616,7 +616,8 @@ struct EventCommands: Commands {
 /// (`--placed=1,3` for the widgets of other slots), `--due` to make the
 /// repeating demo event due today, `--custom` to have it repeat every two
 /// weeks, `--problem` to show the alert for an unreadable events file or
-/// `--focus` to draw the list as holding the keyboard. `--contrast` outlines
+/// `--focus` to draw the list as holding the keyboard, `--empty` to show the
+/// window with no events. `--contrast` outlines
 /// the controls as Increase Contrast does. `--settings` pictures the Settings
 /// window and `--about` the About panel instead of the main window. A
 /// popover is a window of its own: add `--screen` to take the picture off the
@@ -686,6 +687,8 @@ enum Snapshot {
     }()
 
     static var demoEvents: [CountdownEvent] {
+        // `--empty` pictures the window with no events at all.
+        if CommandLine.arguments.contains("--empty") { return [] }
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         func make(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, left: Int, span: Int) -> CountdownEvent {
