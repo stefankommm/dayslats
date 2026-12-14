@@ -223,25 +223,7 @@ final class AppModel: ObservableObject {
             get: { (self.events.first { $0.id == id } ?? CountdownEvent()).resolved(at: self.now) },
             set: { updated in
                 guard let index = self.events.firstIndex(where: { $0.id == id }) else { return }
-                let stored = self.events[index]
-                let shown = stored.resolved(at: self.now)
-                var next = updated
-                // A repeating event on a later round is shown with that round's
-                // dates, but every round is counted from the end date it was
-                // given. That date is kept until the end date itself is moved,
-                // or the repeat is turned off and the round on show becomes
-                // the whole event.
-                if updated.recurrence != nil, updated.end == shown.end {
-                    next.end = stored.end
-                    if updated.start == shown.start {
-                        next.start = stored.start
-                    } else if updated.start < shown.start {
-                        // A round cannot start before the one ahead of it
-                        // ends, so this round becomes the first.
-                        next.end = shown.end
-                    }
-                }
-                self.events[index] = next
+                self.events[index] = self.events[index].saving(updated, at: self.now)
             })
     }
 }

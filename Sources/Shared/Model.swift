@@ -86,6 +86,32 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
 
     func isOver(at now: Date) -> Bool { now >= end }
 
+    /// What to save when this event, shown as `resolved(at: now)`, was edited
+    /// into `edited`.
+    ///
+    /// A repeating event on a later round is shown with that round's dates,
+    /// but every round is counted from the end date the event was given. That
+    /// date is kept until the end date itself is moved, or the repeat is
+    /// turned off and the round on show becomes the whole event.
+    func saving(_ edited: CountdownEvent, at now: Date) -> CountdownEvent {
+        let shown = resolved(at: now)
+        guard edited.recurrence != nil, edited.end == shown.end else { return edited }
+        var next = edited
+        next.end = end
+        // Where the round on show starts when no start date falls inside it:
+        // the end of the round before, if there was one.
+        var bare = self
+        bare.start = .distantPast
+        if edited.start == shown.start {
+            next.start = start
+        } else if edited.start < bare.resolved(at: now).start {
+            // A round cannot start before the one ahead of it ends, so the
+            // round on show becomes the first.
+            next.end = shown.end
+        }
+        return next
+    }
+
     /// True once the end day is over. Through that day the event still counts
     /// as current: it is the day the wait was for. A repeating event, seen
     /// through `resolved(at:)`, is never finished.
@@ -94,8 +120,8 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// The event as it stands at `now`. A repeating event that has ended is
     /// moved on to its current round: it starts where the last round ended and
     /// ends one week, month or year later. It reads "Today" through its end
-    /// day and rolls over at midnight. A start date moved to inside the round
-    /// that is running holds for that round.
+    /// day and rolls over at midnight. A start date that falls inside the
+    /// round that is running holds for that round.
     ///
     /// Nothing is written back. Every round is counted from the dates the event
     /// was given, so rent due on the 31st falls on 28 February and on 31 March
@@ -114,7 +140,7 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
         let last = round + 3
         while round < last, now >= cal.dayAfter(ending(round)) { round += 1 }
         var copy = self
-        copy.start = max(ending(round - 1), start)
+        copy.start = start < ending(round) ? max(ending(round - 1), start) : ending(round - 1)
         copy.end = ending(round)
         return copy
     }
