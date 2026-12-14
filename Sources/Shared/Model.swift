@@ -371,8 +371,12 @@ enum EventStore {
             .filter { $0.lastPathComponent.hasPrefix("events-unreadable-") && $0.pathExtension == "json" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         if let same = kept.first(where: { (try? Data(contentsOf: $0)) == bad }) { return same }
-        let stamp = now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
-            .replacingOccurrences(of: ":", with: "")
+        // In the time of day on the clock, as someone looking for the copy
+        // would read it, not in UTC without saying so.
+        let stamp = now.formatted(
+            Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
+                .time(includingFractionalSeconds: false)
+        ).replacingOccurrences(of: ":", with: "")
         // A second bad file in the same second gets a name of its own.
         for name in ["events-unreadable-\(stamp).json"] + (2...9).map({ "events-unreadable-\(stamp)-\($0).json" }) {
             let copy = folder.appendingPathComponent(name)

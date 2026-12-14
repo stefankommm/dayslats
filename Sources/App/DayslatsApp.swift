@@ -263,10 +263,33 @@ final class AppModel: ObservableObject {
     /// Tries again to copy aside an events file that could be neither read
     /// nor copied: the disk may have been full, or the folder locked. Saving
     /// starts once a copy of whatever is there is safe, or the file is gone.
+    ///
+    /// A file that could not be read for want of permission can be read once
+    /// that is put right, and then it is the list: saved over, the events in
+    /// it would be left only in a copy named as unreadable. What was changed
+    /// in the window meanwhile was never saved, as the strip said.
     func retryKeepingFile() {
         guard notSaving == .fileKept else { return }
+        // Nil both for a file that still cannot be read and for none at all.
+        if let stored = try? EventStore.read() {
+            withAnimation(Motion.settle) {
+                events = stored
+                if !stored.contains(where: { $0.id == selection }) { selection = sortedEvents.first?.id }
+            }
+            pendingDelete = nil
+            // Undo would put back the list the window had, over the file's.
+            history.forget()
+            pendingSave?.cancel()
+            unsaved = false
+            canSave = true
+            notSaving = nil
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
         if FileManager.default.fileExists(atPath: EventStore.fileURL.path),
             EventStore.keepUnreadableFile() == nil {
+            // Still no copy: the strip stays, and says so the only way it can.
+            NSSound.beep()
             return
         }
         canSave = true
