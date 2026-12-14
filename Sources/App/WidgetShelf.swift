@@ -5,7 +5,7 @@ import SwiftUI
 /// it a slot is only met one event at a time, in that event's own set-up steps.
 ///
 /// Click a slot that holds an event to go to that event. While the selected
-/// event has no widget, click an empty slot to show it there.
+/// event has no widget, an empty slot shows a plus: click it to show the event there.
 struct WidgetShelf: View {
     @EnvironmentObject private var model: AppModel
 
@@ -22,25 +22,29 @@ struct WidgetShelf: View {
                 .padding(.top, 12)
                 .padding(.horizontal, 8)
                 .accessibilityAddTraits(.isHeader)
-            Text("Each slot is a widget that shows the one event you give it.")
+            Text("A slot widget shows the one event you give it, once you add it to your desktop.")
                 .font(Face.text(11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
                 .padding(.bottom, 8)
                 .padding(.horizontal, 8)
-            ForEach(1...CountdownEvent.slotCount, id: \.self) { slot in
-                let occupant = model.occupant(of: slot)
-                ShelfRow(
-                    slot: slot, occupant: occupant,
-                    placed: model.placedSlots.contains(slot),
-                    selected: occupant != nil && occupant?.id == model.selection,
-                    candidate: occupant == nil ? candidate : nil
-                ) {
-                    if let occupant {
-                        model.select(occupant.id)
-                    } else if let candidate {
-                        model.assign(slot: slot, to: candidate.id)
+            VStack(spacing: 2) {
+                ForEach(1...CountdownEvent.slotCount, id: \.self) { slot in
+                    let occupant = model.occupant(of: slot)
+                    ShelfRow(
+                        slot: slot, occupant: occupant,
+                        placed: model.placedSlots.contains(slot),
+                        selected: occupant != nil && occupant?.id == model.selection,
+                        candidate: occupant == nil ? candidate : nil
+                    ) {
+                        if let occupant {
+                            model.select(occupant.id)
+                        } else if let candidate {
+                            model.assign(slot: slot, to: candidate.id)
+                        }
+                        // As a click in the list does: the arrow keys go back to it.
+                        model.sidebarFocusRequests += 1
                     }
                 }
             }
@@ -68,27 +72,29 @@ private struct ShelfRow: View {
 
     /// An empty slot with no event to take does nothing.
     private var acts: Bool { occupant != nil || candidate != nil }
-    /// Under the pointer, an empty slot offers itself to the selected event.
-    private var offering: Bool { hovered.wrappedValue && occupant == nil && candidate != nil }
+    /// Under the pointer, an empty slot names the event a click would put in it.
+    private var offer: String? {
+        hovered.wrappedValue && occupant == nil ? candidate.map { "Show \($0.displayTitle)" } : nil
+    }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                SlotTile(occupant: occupant, side: 26, placeholder: offering ? "plus" : nil)
+                SlotTile(occupant: occupant, side: 26, fillable: candidate != nil)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(occupant?.displayTitle ?? "No event")
+                    Text(offer ?? occupant?.displayTitle ?? "No event")
                         .font(occupant == nil ? Face.text(12) : Face.title(12))
-                        .foregroundStyle(occupant == nil ? Color.secondary : Color.primary)
+                        .foregroundStyle(occupant == nil && offer == nil ? Color.secondary : Color.primary)
                         .lineLimit(1)
-                    Text(offering ? "Slot \(slot) · Show \(candidate?.displayTitle ?? "") here" : "Slot \(slot) · \(status)")
+                    Text("Slot \(slot) · \(status)")
                         .font(Face.text(10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if occupant != nil {
-                    // The same marks as the studio: a green tick once the
-                    // widget is out to show the event, an empty ring until then.
+                    // The slot picker's marks: a green tick once the widget is
+                    // out to show the event, an empty ring until then.
                     if placed {
                         ShowingBadge()
                     } else {
@@ -112,7 +118,8 @@ private struct ShelfRow: View {
         .help(help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Slot \(slot), \(occupant?.displayTitle ?? "no event"), \(status.lowercased())")
-        .accessibilityHint(occupant != nil ? "Shows this event" : candidate.map { "Shows \($0.displayTitle) in this widget" } ?? "")
+        .accessibilityHint(
+            occupant != nil ? "Opens this event" : candidate.map { "Shows \($0.displayTitle) in this widget" } ?? "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -125,9 +132,9 @@ private struct ShelfRow: View {
     private var status: String {
         switch (occupant != nil, placed) {
         case (true, true): return "Showing now"
-        case (true, false): return "Not added yet"
-        case (false, true): return "Added, but empty"
-        case (false, false): return "Free"
+        case (true, false): return "Not yet added"
+        case (false, true): return "Widget added"
+        case (false, false): return "Available"
         }
     }
 
@@ -135,7 +142,8 @@ private struct ShelfRow: View {
         if let occupant {
             return placed
                 ? "Your Slot \(slot) widget is showing \(occupant.displayTitle)"
-                : "\(occupant.displayTitle) has Slot \(slot), but that widget is not on your desktop yet. Click for the steps to add it."
+                : "\(occupant.displayTitle) has Slot \(slot), but that widget is not on your desktop yet. "
+                    + "Click for the steps to add it."
         }
         if let candidate { return "Show \(candidate.displayTitle) in the Slot \(slot) widget" }
         return placed
@@ -146,13 +154,17 @@ private struct ShelfRow: View {
 
 /// The green tick that says a widget on the desktop is showing an event.
 struct ShowingBadge: View {
+    /// Set where it sits on an event's tile: a ring in the window's colour
+    /// parts it from the tile's.
+    var ringed = false
+
     var body: some View {
         Image(systemName: "checkmark.circle.fill")
             .font(.system(size: 13, weight: .bold))
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(.white, .green)
-            // Rings it off from the tile it sits on.
-            .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(-1.5))
+            .foregroundStyle(.green)
+            .background {
+                if ringed { Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(-1.5) }
+            }
             .accessibilityLabel("Showing in a widget")
     }
 }

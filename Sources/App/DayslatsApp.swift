@@ -269,9 +269,9 @@ struct EventCommands: Commands {
 /// `--new` to show the New Event sheet, `--calendar` to open the end date's
 /// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
 /// slots or `--placed` to act as if the Slot 1 widget were on the desktop
-/// (`--placed=1,3` for the widgets of other slots). A
-/// popover is a window of its own: add `--screen` to take the picture off the
-/// screen, with the popover in it. Nothing is saved in either mode.
+/// (`--placed=1,3` for the widgets of other slots). A popover is a window of
+/// its own: add `--screen` to take the picture off the screen, with the popover
+/// in it. Nothing is saved in either mode.
 enum Snapshot {
     static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
 
