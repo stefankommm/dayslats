@@ -248,7 +248,9 @@ struct EmptyState: View {
             .onAppear { risen.wrappedValue = true }
             Text("What are you looking forward to?")
                 .font(Face.title(20))
-            Text("Add a launch, a trip or a birthday and count the days, here and in a desktop widget.")
+            // No "widget" yet: the New Event sheet brings the word in with a
+            // tick box beside it.
+            Text("Add a trip, a birthday or a deadline. Dayslats counts the days to it, here and on your desktop.")
                 .font(Face.text(13))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.quiet)
@@ -329,6 +331,15 @@ struct Sidebar: View {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
+                    if upcoming.isEmpty && finished.isEmpty {
+                        // An empty column said nothing about what it is for.
+                        Text("Your events will be listed here.")
+                            .font(Face.text(12))
+                            .foregroundStyle(Color.quiet)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 8)
+                            .padding(.top, 6)
+                    }
                     rows(upcoming)
                     if !finished.isEmpty {
                         Text("Finished")
