@@ -26,7 +26,9 @@ struct ContentView: View {
                     .transition(.move(edge: .leading))
             }
             Group {
-                if let id = model.selection, let binding = model.binding(for: id) {
+                if model.showsTimeAhead, !model.events.isEmpty {
+                    TimeAheadView()
+                } else if let id = model.selection, let binding = model.binding(for: id) {
                     Studio(event: binding)
                         .id(id)
                 } else {
@@ -342,6 +344,11 @@ struct Sidebar: View {
                             .padding(.horizontal, 8)
                             .padding(.top, 6)
                     }
+                    if !sorted.isEmpty {
+                        TimeAheadRow(count: upcoming.count, holdsKeys: holdsKeys, marker: marker) { focused = true }
+                            .id(TimeAheadRow.id)
+                            .padding(.bottom, 6)
+                    }
                     rows(upcoming)
                     if !finished.isEmpty {
                         Text("Finished")
@@ -362,6 +369,9 @@ struct Sidebar: View {
             // Arrow keys can move the selection past the visible rows.
             .onChange(of: model.selection) { _, id in
                 if let id { proxy.scrollTo(id) }
+            }
+            .onChange(of: model.showsTimeAhead) { _, shown in
+                if shown { proxy.scrollTo(TimeAheadRow.id) }
             }
             // A new end date can move the selected row somewhere else in the list.
             .onChange(of: sorted.map(\.id)) { _, _ in
@@ -1523,7 +1533,7 @@ private struct ArrowChoice: ViewModifier {
 }
 
 extension View {
-    fileprivate func arrowChoice(
+    func arrowChoice(
         count: Int, columns: Int? = nil, index: Int?, choose: @escaping (Int) -> Void
     ) -> some View {
         modifier(ArrowChoice(count: count, columns: columns, index: index, choose: choose))
