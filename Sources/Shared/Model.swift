@@ -119,6 +119,9 @@ struct Headline {
     var isWord = false
     /// True when the count is of hours, on the last day.
     var isHours = false
+    /// The count behind the value: days or hours left, or days since the end.
+    /// Nil for a word.
+    var count: Int? = nil
 }
 
 /// Saved as JSON. A field added later has to be optional, as `slot` and
@@ -277,18 +280,20 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
             }
             return Headline(
                 value: number(-days),
-                unit: Counted.text("headline.daysAgo", -days, one: "day ago", other: "days ago"))
+                unit: Counted.text("headline.daysAgo", -days, one: "day ago", other: "days ago"),
+                count: -days)
         }
         if days == 0 {
             let hours = Int(ceil(end.timeIntervalSince(now) / 3600))
             return Headline(
                 value: number(hours),
                 unit: Counted.text("headline.hoursLeft", hours, one: "hour left", other: "hours left"),
-                isHours: true)
+                isHours: true, count: hours)
         }
         return Headline(
             value: number(days),
-            unit: Counted.text("headline.daysLeft", days, one: "day left", other: "days left"))
+            unit: Counted.text("headline.daysLeft", days, one: "day left", other: "days left"),
+            count: days)
     }
 }
 

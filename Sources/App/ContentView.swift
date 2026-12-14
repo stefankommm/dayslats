@@ -493,7 +493,8 @@ struct SidebarRow: View {
                     Text(h.value)
                         .font(Face.title(12))
                 } else if finished {
-                    Text("\(h.value)d ago")
+                    // Short for "days ago", in the reader's own plural forms.
+                    Text(Counted.text("sidebar.daysAgo", h.count ?? 0, one: "%lldd ago", other: "%lldd ago"))
                         .font(Face.text(11))
                         .foregroundStyle(Color.quiet)
                 } else {
@@ -617,6 +618,8 @@ struct Studio: View {
                 }
                 .onChange(of: nameFocused) { _, editing in
                     nameBefore.wrappedValue = editing ? event.title : nil
+                    // A name typed after coming back to the field is a new step for Undo.
+                    if !editing { model.history.endBurst() }
                 }
                 // Event > Rename, Return in the list, Rename in a row's menu.
                 .onChange(of: model.renameRequests) { _, _ in nameFocused = true }
@@ -888,7 +891,7 @@ struct DesktopDock: View {
                     stepsReopened.wrappedValue = false
                     model.assign(slot: nil, to: event.id)
                 }
-                .help("Take this event off its widget. The widget stays on the desktop, empty.")
+                .help("Take this event off its widget. The widget stays where it is, empty.")
                 .accessibilityLabel("Unassign from widget")
             }
             // The buttons are taller than the line of type they sit on.
@@ -1151,6 +1154,13 @@ struct RepeatField: View {
                     choose(Recurrence(every: number, unit: recurrence.unit), whileTyping: true)
                 }
             })
+        // What is in the field is not the count: empty, or less than a
+        // repeat can be, on the way to a number that is. It is drawn in red
+        // until it is one, so it does not pass for the count in use.
+        let refused = typed.wrappedValue.map { text in
+            Int(text).map { !(recurrence.least...Recurrence.longest).contains($0) } ?? true
+        } ?? false
+        let well = RoundedRectangle(cornerRadius: 5, style: .continuous)
         return HStack(spacing: 6) {
             Text("Every")
                 .font(Face.text(12))
@@ -1163,7 +1173,16 @@ struct RepeatField: View {
                     .font(Face.title(12.5))
                     .monospacedDigit()
                     .multilineTextAlignment(.center)
-                    .frame(width: 30)
+                    .foregroundStyle(refused ? Color.red : Color.primary)
+                    // A white well with an edge, as a text field has: on the
+                    // grey of the steppers it read as a label.
+                    .frame(width: 32, height: 22)
+                    .background(well.fill(Color(nsColor: .textBackgroundColor)))
+                    .overlay(
+                        well.strokeBorder(
+                            refused ? Color.red.opacity(0.8)
+                                : typing ? Color.accentColor.opacity(0.85) : Color.primary.opacity(0.22),
+                            lineWidth: typing || refused ? 1.5 : 1))
                     .focused($typing)
                     // Return or Escape ends the edit. In the window that gives
                     // the arrow keys back to the list.
@@ -1171,6 +1190,9 @@ struct RepeatField: View {
                     .onExitCommand { finishTyping() }
                     .onChange(of: typing) { _, on in if !on { typed.wrappedValue = nil } }
                     .accessibilityLabel("Every how many")
+                    .help(refused
+                        ? String(localized: "Type a number from \(recurrence.least) to \(Recurrence.longest)")
+                        : String(localized: "Type a number, or use − and +"))
                 nudge("plus", "More", to: recurrence.count + 1, of: recurrence)
             }
             .frame(height: 28)

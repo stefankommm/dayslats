@@ -88,7 +88,7 @@ final class AppModel: ObservableObject {
             if Snapshot.showsProblem {
                 found = .unreadable(
                     copy: EventStore.fileURL.deletingLastPathComponent()
-                        .appendingPathComponent("events-unreadable-2026-12-14T031500Z.json"))
+                        .appendingPathComponent("events-unreadable-2026-12-14T031500.json"))
             }
         } else {
             do {
