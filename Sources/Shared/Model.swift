@@ -116,11 +116,14 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     ///
     /// A repeating event on a later round is shown with that round's dates,
     /// but every round is counted from the end date the event was given. That
-    /// date is kept until the end date itself is moved, or the repeat is
-    /// turned off and the round on show becomes the whole event.
+    /// date is kept until the end date itself is moved, the repeat is turned
+    /// off, or the event gets a different repeat after it has rolled over. In
+    /// each of those the round on show becomes the dates to count from, so
+    /// the date the event is due on does not move under the edit.
     func saving(_ edited: CountdownEvent, at now: Date) -> CountdownEvent {
         let shown = resolved(at: now)
-        guard edited.recurrence != nil, edited.end == shown.end else { return edited }
+        guard let repeats = edited.recurrence, edited.end == shown.end else { return edited }
+        if let was = recurrence, was != repeats, shown.end != end { return edited }
         var next = edited
         next.end = end
         // Where the round on show starts when no start date falls inside it:
