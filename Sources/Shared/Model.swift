@@ -94,14 +94,15 @@ enum EventStore {
     /// The saved events, or none when there is no file or it cannot be read.
     static func load() -> [CountdownEvent] { (try? read()) ?? [] }
 
-    /// The saved events, or none when there is no file yet. Throws when there
-    /// is a file that cannot be read as events.
-    static func read() throws -> [CountdownEvent] {
+    /// The saved events, or nil when there is no file yet. Throws when there
+    /// is a file that cannot be read as events, or when it cannot be told
+    /// whether there is one.
+    static func read() throws -> [CountdownEvent]? {
         let data: Data
         do {
             data = try Data(contentsOf: fileURL)
         } catch CocoaError.fileReadNoSuchFile {
-            return []
+            return nil
         }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -109,13 +110,13 @@ enum EventStore {
     }
 
     /// Copies a file that could not be read next to itself under a name of its
-    /// own, so that a save may write over the original. False when the copy
+    /// own, so that a save may write over the original. Nil when the copy
     /// could not be made.
-    static func keepUnreadableFile() -> Bool {
+    static func keepUnreadableFile() -> URL? {
         let stamp = Int(Date().timeIntervalSince1970)
         let copy = fileURL.deletingLastPathComponent()
             .appendingPathComponent("events-unreadable-\(stamp).json")
-        return (try? FileManager.default.copyItem(at: fileURL, to: copy)) != nil
+        return (try? FileManager.default.copyItem(at: fileURL, to: copy)) != nil ? copy : nil
     }
 
     /// False when the file could not be written.

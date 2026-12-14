@@ -22,7 +22,10 @@ struct DayslatsProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<DayslatsEntry>) -> Void) {
         let now = Date()
         // A file that cannot be read may be readable later: look again in an hour.
-        guard let events = try? EventStore.read() else {
+        let events: [CountdownEvent]
+        do {
+            events = try EventStore.read() ?? []
+        } catch {
             completion(Timeline(
                 entries: [DayslatsEntry(date: now, events: [])], policy: .after(now.addingTimeInterval(3600))))
             return
