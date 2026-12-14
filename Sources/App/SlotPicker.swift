@@ -111,11 +111,11 @@ struct SlotPicker: View {
             // Where the event is now is outlined; where it would go is filled.
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color.primary.opacity(current ? 0.04 : lit ? glow : 0)))
+                    .fill(Color.primary.opacity(current ? 0.04 : lit ? glow : 0))
+                    .animation(Motion.hover, value: lit))
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(Color.primary.opacity(current ? 0.09 : 0), lineWidth: 1))
-            .animation(Motion.hover, value: lit)
             .contentShape(Rectangle())
         }
         .buttonStyle(Springy(scale: 0.98))
@@ -250,8 +250,8 @@ struct DockButton: View {
                 .background(Color.primary.opacity(fill).animation(Motion.hover, value: fill))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
-                .animation(Motion.still ? nil : .snappy(duration: 0.16)) {
-                    $0.scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .animation(.snappy(duration: 0.16)) {
+                    $0.scaleEffect(configuration.isPressed && !Motion.still ? 0.96 : 1)
                 }
         }
     }
