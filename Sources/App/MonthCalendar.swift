@@ -148,7 +148,7 @@ struct MonthCalendar: View {
     /// other. Both move the highlight and leave the choosing to a click or
     /// Return.
     private var footer: some View {
-        let today = calendar.startOfDay(for: Date())
+        let today = calendar.startOfDay(for: Snapshot.clock)
         return VStack(spacing: 8) {
             Rectangle().fill(Color.primary.opacity(strongEdges ? 0.3 : 0.08)).frame(height: 1)
                 .padding(.horizontal, Self.inset)

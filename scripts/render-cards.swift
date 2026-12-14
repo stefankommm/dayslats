@@ -123,8 +123,12 @@ struct RenderCards {
             since("Guitar", "music.note", "#F27B21", .ring, days: reached ? 50 : 41),
             since("New flat", "house.fill", "#17171C", .number, days: reached ? anniversary : 341),
         ]
+        // New Year on the day it falls on.
+        let year = cal.component(.year, from: today)
+        let newYear = cal.dateComponents(
+            [.day], from: today, to: cal.date(from: DateComponents(year: year + 1, month: 1, day: 1))!).day!
         let countdowns = [
-            make("New Year 2027", "sparkles", "#2346E8", .bar, left: 27, span: 365),
+            make("New Year \(year + 1)", "sparkles", "#2346E8", .bar, left: newYear, span: 365),
             make("Thesis deadline", "graduationcap.fill", "#F27B21", .dots, left: 42, span: 120),
             make("Christmas", "snowflake", "#E23D28", .tally, left: 10, span: 357),
             make("Trip to Lisbon", "airplane", "#12735F", .gradient, left: 9, span: 60),

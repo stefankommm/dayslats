@@ -59,8 +59,11 @@ extension Color {
 }
 
 extension Milestone {
-    /// Marks the day a count-up reaches a milestone, on its card and in lists.
-    static let symbol = "party.popper.fill"
+    /// Marks the day a count-up reaches a milestone, on its card and in lists:
+    /// the diamond a plan or a timeline marks one with. Nothing festive, as
+    /// not every day counted from is a happy one, such as the last outage;
+    /// the words, "100 days today", say the rest.
+    static let symbol = "diamond.fill"
 }
 
 extension String {
@@ -224,13 +227,21 @@ struct DotGrid: View, Animatable {
 
 /// One square for each day still to come: ten days left is ten squares. The
 /// squares are as large as the room allows and shrink as the count grows.
-/// Past what fits at the smallest size, a square stands for several days.
+/// Past what fits at the smallest size, a square stands for several days,
+/// and a line under them says how many: the squares never quietly disagree
+/// with the number.
 struct DayBoxes: View, Animatable {
     let count: Int
     /// The share of the squares on show, from 0 to 1. They come on in
     /// reading order.
     var shown = 1.0
     var alignment = Alignment.bottomLeading
+    /// What the squares count towards, said under them: "Next: 200 days"
+    /// for a count-up, whose number is the days since, not the days to go.
+    var target: String? = nil
+    /// False where there is no room for a line under the squares: the
+    /// little drawing in the style picker.
+    var explains = true
 
     var animatableData: Double {
         get { shown }
@@ -242,7 +253,12 @@ struct DayBoxes: View, Animatable {
         var columns = 1
         var side: CGFloat = 0
         var gap: CGFloat = 2
+        /// The days one square stands for.
+        var days = 1
     }
+
+    /// The height of the line under the squares, with the gap above it.
+    private static let captionHeight: CGFloat = 15
 
     /// The smallest square that still reads as one.
     static let smallest: CGFloat = 3
@@ -270,6 +286,7 @@ struct DayBoxes: View, Animatable {
             var plan = fit(boxes, in: size, gap: 2)
             // Small squares sit closer, or the gaps would outweigh them.
             if plan.side < 6 { plan = fit(boxes, in: size, gap: 1) }
+            plan.days = days
             if plan.side >= smallest || boxes == 1 { return plan }
             days += 1
         }
@@ -277,22 +294,54 @@ struct DayBoxes: View, Animatable {
 
     var body: some View {
         GeometryReader { geo in
-            let plan = Self.plan(count, in: geo.size)
-            let lit = Int((Double(plan.boxes) * shown).rounded())
-            VStack(alignment: .leading, spacing: plan.gap) {
-                ForEach(0..<(plan.boxes + plan.columns - 1) / plan.columns, id: \.self) { row in
-                    HStack(spacing: plan.gap) {
-                        ForEach(0..<min(plan.columns, plan.boxes - row * plan.columns), id: \.self) { column in
-                            Rectangle()
-                                .frame(width: plan.side, height: plan.side)
-                                .opacity(row * plan.columns + column < lit ? 1 : 0)
-                        }
+            let full = Self.plan(count, in: geo.size)
+            // The line under the squares takes room from them, so the plan
+            // is made again for the room that is left.
+            let noted = explains && (target != nil || full.days > 1)
+            let room = CGSize(
+                width: geo.size.width, height: max(0, geo.size.height - (noted ? Self.captionHeight : 0)))
+            let plan = noted ? Self.plan(count, in: room) : full
+            VStack(alignment: .leading, spacing: 0) {
+                squares(plan)
+                    .frame(width: room.width, height: room.height, alignment: alignment)
+                if noted { caption(plan).frame(height: Self.captionHeight, alignment: .bottomLeading) }
+            }
+        }
+    }
+
+    private func squares(_ plan: Plan) -> some View {
+        let lit = Int((Double(plan.boxes) * shown).rounded())
+        return VStack(alignment: .leading, spacing: plan.gap) {
+            ForEach(0..<(plan.boxes + plan.columns - 1) / plan.columns, id: \.self) { row in
+                HStack(spacing: plan.gap) {
+                    ForEach(0..<min(plan.columns, plan.boxes - row * plan.columns), id: \.self) { column in
+                        Rectangle()
+                            .frame(width: plan.side, height: plan.side)
+                            .opacity(row * plan.columns + column < lit ? 1 : 0)
                     }
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: alignment)
-            .transaction(value: lit) { $0.animation = nil }
         }
+        .transaction(value: lit) { $0.animation = nil }
+    }
+
+    /// "Next: 200 days", and where a square is more than a day, "■ = 2 days".
+    private func caption(_ plan: Plan) -> some View {
+        HStack(spacing: 4) {
+            if let target { Text(target) }
+            if target != nil, plan.days > 1 { Text(verbatim: "·") }
+            if plan.days > 1 {
+                Rectangle().frame(width: 6, height: 6)
+                Text(Counted.text("tally.scale", plan.days, one: "= %lld day", other: "= %lld days"))
+            }
+        }
+        .font(Face.text(10.5))
+        .lineLimit(1)
+        .opacity(0.85)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(plan.days > 1
+            ? Counted.text("tally.scale.spoken", plan.days, one: "Each square is %lld day", other: "Each square is %lld days")
+            : target ?? "")
     }
 }
 
@@ -361,8 +410,9 @@ struct EventCard: View {
             // The day a count-up reaches a milestone.
             if event.isCountUp, climb.reached != nil {
                 Image(systemName: Milestone.symbol)
-                    .font(.system(size: 10, weight: .bold))
-                    .opacity(0.9)
+                    .font(.system(size: 8, weight: .bold))
+                    .opacity(0.8)
+                    .accessibilityLabel("Milestone")
             }
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
@@ -454,11 +504,14 @@ struct EventCard: View {
     }
 
     /// One square for each day still to come, as `tallyCount(at:)` counts
-    /// them.
+    /// them. A count-up's number is the days since, so the small card says
+    /// what its squares are counting to; the wide one has it in its facts.
     private var tallyBody: some View {
         VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 56)
-            DayBoxes(count: event.tallyCount(at: now), shown: reveal)
+            DayBoxes(
+                count: event.tallyCount(at: now), shown: reveal,
+                target: event.isCountUp && !wide ? String(localized: "Next: \(climb.next.label)") : nil)
                 .frame(height: 34)
         }
     }
@@ -517,7 +570,9 @@ struct EventCard: View {
                     if climb.reached != nil {
                         // The ring is full: this is the day it was filling to.
                         Image(systemName: Milestone.symbol)
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 14, weight: .bold))
+                            .opacity(0.8)
+                            .accessibilityLabel("Milestone")
                     } else {
                         VStack(spacing: -1) {
                             Text((climb.next.days - climb.days).formatted(.number.grouping(.never)))
@@ -588,8 +643,9 @@ struct EventStrip: View {
                 }
                 if event.isCountUp, event.climb(at: now).reached != nil {
                     Image(systemName: Milestone.symbol)
-                        .font(.system(size: 8.5, weight: .bold))
+                        .font(.system(size: 7, weight: .bold))
                         .opacity(0.8)
+                        .accessibilityLabel("Milestone")
                 }
             }
             Spacer(minLength: 6)

@@ -137,7 +137,7 @@ struct SettingsView: View {
 
     // MARK: The style on show
 
-    private static let sampleNow = Date()
+    private static let sampleNow = Snapshot.clock
 
     /// A countdown two thirds of the way through, to draw the styles with.
     private static let sampleEvent: CountdownEvent = {

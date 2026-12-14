@@ -19,7 +19,7 @@ final class AppModel: ObservableObject {
         }
     }
     private static let selectionKey = "selectedEvent"
-    @Published var now = Date()
+    @Published var now = Snapshot.clock
     /// The event being set up in the "New Event" sheet. Nothing is saved until it is added.
     @Published var draft: CountdownEvent?
     /// The event whose deletion is waiting for confirmation.
@@ -125,7 +125,7 @@ final class AppModel: ObservableObject {
         events = loaded
         problem = found
         if !canSave { notSaving = .fileKept }
-        let sorted = EventStore.sorted(loaded, at: Date())
+        let sorted = EventStore.sorted(loaded, at: Snapshot.clock)
         // The event that was open last time, if it is still there.
         let last = Snapshot.isDemo ? nil : UserDefaults.standard.string(forKey: Self.selectionKey)
             .flatMap { id in sorted.first { $0.id.uuidString == id } }
@@ -185,7 +185,7 @@ final class AppModel: ObservableObject {
     }
 
     private func refresh() {
-        now = Date()
+        now = Snapshot.clock
         refreshPlacements()
     }
 
@@ -200,7 +200,7 @@ final class AppModel: ObservableObject {
             // view and on coming back to the app, not every minute.
             // The placements too: a widget dragged out beside the open
             // window gets its tick without a click on the app.
-            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.now = Date() }
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.now = Snapshot.clock }
             // While a slot waits for its widget, look for it every few
             // seconds: dragged out beside the open window, it gets its tick
             // without a click on the app.
@@ -422,7 +422,7 @@ final class AppModel: ObservableObject {
         event.style = Preferences.shared.newEventStyle
         // Counted from this moment, so a new countdown starts with nothing used up.
         event.end = Calendar.current.date(byAdding: .month, value: 1, to: event.start) ?? event.end
-        event.start = Date()
+        event.start = Snapshot.clock
         return event
     }
 
@@ -442,7 +442,7 @@ final class AppModel: ObservableObject {
         guard draft == nil else { return }
         var event = blankEvent()
         if Snapshot.customRepeat { event.recurrence = Recurrence(every: 2, unit: .week) }
-        if Snapshot.countsUp { event = event.counting(up: true, at: Date()) }
+        if Snapshot.countsUp { event = event.counting(up: true, at: Snapshot.clock) }
         draftSlotOffer = firstFreeSlot
         draftRepeatRefused = false
         event.slot = slotForNewEvent(offered: draftSlotOffer)
@@ -684,28 +684,29 @@ struct EventCommands: Commands {
     }
 }
 
-/// Development aid: `Dayslats --snapshot out.png [--dark]` opens the window with
-/// demo events, writes a picture of it and quits. `Dayslats --demo` opens the
-/// same demo events and stays open. Add `--select=N` to select the Nth event,
-/// `--new` to show the New Event sheet, `--calendar` to open the end date's
-/// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
-/// slots, `--placed` to act as if the Slot 1 widget were on the desktop
+/// Development aid: `Dayslats --snapshot out.png [--dark]` opens the window
+/// with demo events, writes a picture of it and quits. `Dayslats --demo` opens
+/// the same demo events and stays open. Add `--select=N` to select the Nth
+/// event, `--new` to show the New Event sheet, `--calendar` to open the end
+/// date's calendar, `--slots` to open the slot picker, `--taken=N` to fill the
+/// first N slots, `--placed` to act as if the Slot 1 widget were on the desktop
 /// (`--placed=1,3` for the widgets of other slots), `--due` to make the
 /// repeating demo event due today, `--custom` to have it repeat every two
-/// weeks, `--up` to open the New Event sheet on a count-up, `--since=N` to
-/// put the newer demo count-up N days in (100 is a milestone day, 365 an
+/// weeks, `--up` to open the New Event sheet on a count-up, `--since=N` to put
+/// the newer demo count-up N days in (100 is a milestone day, 365 an
 /// anniversary, 0 its first day), `--problem` to show the alert for an
 /// unreadable events file or `--focus` to draw the list as holding the
-/// keyboard, `--empty` to show the window with no events, `--first` to show
-/// it as the first launch does, `--time` to fill the list with the
-/// countdowns of time itself, and `--ready=ID` to fill the New Event sheet
-/// from a ready-made countdown (`--ready=year`, `--ready=new-job`; the ids
-/// are in `ReadyMade.all`), `--ideas` to open the sheet with the ready-made
-/// countdowns beside the form. `--contrast` outlines the controls as
-/// Increase Contrast does. `--settings` pictures the Settings
-/// window and `--about` the About panel instead of the main window. A
-/// popover is a window of its own: add `--screen` to take the picture off the
-/// screen, with the popover in it. Nothing is saved in either mode.
+/// keyboard, `--empty` to show the window with no events, `--first` to show it
+/// as the first launch does, `--today=2027-02-10` to set the day it is,
+/// `--time` to fill the list with the countdowns of time itself, and
+/// `--ready=ID` to fill the New Event sheet from a ready-made countdown
+/// (`--ready=year`, `--ready=new-job`; the ids are in `ReadyMade.all`),
+/// `--ideas` to open the sheet with the ready-made countdowns beside the form.
+/// `--contrast` outlines the controls as Increase Contrast does. `--settings`
+/// pictures the Settings window and `--about` the About panel instead of the
+/// main window. A popover is a window of its own: add `--screen` to take the
+/// picture off the screen, with the popover in it. Nothing is saved in either
+/// mode.
 enum Snapshot {
     static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
 
@@ -714,6 +715,21 @@ enum Snapshot {
 
     /// `--new` opens the New Event sheet.
     static let opensNew = isDemo && CommandLine.arguments.contains("--new")
+
+    /// `--today=2027-02-10` sets the demo's clock to ten in the morning of
+    /// that day, so a picture comes out the same whenever it is taken, and
+    /// on a day when this year, this quarter and this month do not all end
+    /// together, as they do all through December.
+    static let pinnedDay: Date? = {
+        guard isDemo, let text = CommandLine.arguments.first(where: { $0.hasPrefix("--today=") })?.dropFirst(8)
+        else { return nil }
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 10))
+    }()
+
+    /// The time as the app sees it: the real one, or the demo's set day.
+    static var clock: Date { pinnedDay ?? Date() }
 
     /// `--first` shows the window as the first launch does: one example
     /// event in the list, and the ready-made countdowns in the main pane.
@@ -796,18 +812,22 @@ enum Snapshot {
     static var demoEvents: [CountdownEvent] {
         // `--empty` pictures the window with no events at all.
         if CommandLine.arguments.contains("--empty") { return [] }
-        if firstLaunch { return [ReadyMade.newYear.event(at: Date())] }
+        if firstLaunch { return [ReadyMade.newYear.event(at: clock)] }
         // `--time` pictures the countdowns of time itself, This year in
         // Slot 1, with two dated ones for company.
         if CommandLine.arguments.contains("--time") {
             var events = ReadyMade.all
                 .filter { $0.group == .time || ["christmas", "valentine"].contains($0.id) }
-                .map { $0.event(at: Date()) }
+                .map { $0.event(at: clock) }
             events[0].slot = 1
             return events
         }
         let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
+        let today = cal.startOfDay(for: clock)
+        // New Year on the day it falls on, counted from the one before.
+        let year = cal.component(.year, from: today)
+        let newYear = cal.dateComponents(
+            [.day], from: today, to: cal.date(from: DateComponents(year: year + 1, month: 1, day: 1))!).day!
         func make(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, left: Int, span: Int) -> CountdownEvent {
             var e = CountdownEvent()
             e.title = title; e.symbol = symbol; e.colorHex = hex; e.style = style
@@ -818,7 +838,7 @@ enum Snapshot {
         var events = [
             make("Product launch", "flag.checkered", "#F5B700", .ring, left: 3, span: 30),
             make("Trip to Lisbon", "airplane", "#12735F", .gradient, left: 9, span: 60),
-            make("New Year 2027", "sparkles", "#2346E8", .bar, left: 27, span: 365),
+            make("New Year \(year + 1)", "sparkles", "#2346E8", .bar, left: newYear, span: 365),
             make("Thesis deadline", "graduationcap.fill", "#F27B21", .dots, left: 42, span: 120),
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
             make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 4),

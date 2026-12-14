@@ -545,7 +545,7 @@ struct SidebarRow: View {
                         // The one day the line under the name speaks up.
                         HStack(spacing: 3) {
                             Image(systemName: Milestone.symbol)
-                                .font(.system(size: 8.5, weight: .bold))
+                                .font(.system(size: 7, weight: .bold))
                             Text("\(reached.label) today")
                                 .font(Face.title(10.5))
                                 .lineLimit(1)
@@ -1153,7 +1153,7 @@ struct KindField: View {
     private func choose(up: Bool) {
         guard up != event.isCountUp else { return }
         var next = event.counting(up: up, at: now)
-        if brief, !up { next.start = Date() }
+        if brief, !up { next.start = Snapshot.clock }
         withAnimation(Motion.quick) { event = next }
     }
 }
@@ -1710,7 +1710,7 @@ struct StyleGlyph: View {
                 // Up to thirty, which still read as squares at this size. A
                 // finished event has none, and gets a few to show the style.
                 let left = event.tallyCount(at: now)
-                DayBoxes(count: left > 0 ? min(left, 30) : 6, alignment: .center)
+                DayBoxes(count: left > 0 ? min(left, 30) : 6, alignment: .center, explains: false)
                     .frame(width: 50, height: 22)
             case .gradient:
                 GeometryReader { geo in

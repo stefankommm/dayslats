@@ -102,13 +102,21 @@ struct ReadyMade: Identifiable {
     }
 
     /// True for an event this could have made. A stretch of the calendar is
-    /// known by its period; anything else by its name, whatever was done to
-    /// its dates and colour since.
+    /// known by its period; anything else by its name and the way it counts,
+    /// whatever was done to its dates and colour since. A count-up called
+    /// Christmas is not the Christmas countdown.
     func matches(_ event: CountdownEvent) -> Bool {
-        if case .period(let period) = when { return event.period == period }
+        if case .period(let period) = when { return event.period == period && !event.isCountUp }
         return event.period == nil
+            && event.isCountUp == countsUp
             && event.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 .caseInsensitiveCompare(title) == .orderedSame
+    }
+
+    /// True for a starter that counts up from its date.
+    var countsUp: Bool {
+        if case .since = when { return true }
+        return false
     }
 
     /// The event in the list that this would make a second time. Never one
