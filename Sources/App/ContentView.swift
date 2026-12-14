@@ -411,7 +411,9 @@ struct Sidebar: View {
             .contextMenu {
                 Button("Rename") {
                     model.select(event.id)
-                    model.renameRequests += 1
+                    // After the studio of a row that was not the selected
+                    // one is there to hear it.
+                    DispatchQueue.main.async { model.renameRequests += 1 }
                 }
                 Button("Duplicate") { model.duplicate(event.id) }
                 Divider()
@@ -891,7 +893,7 @@ struct DesktopDock: View {
         guard let free = model.firstFreeSlot else {
             return "All four slots have an event. Choose one to give to this event instead."
         }
-        return "It gets **Slot \(free)**, one of four numbered widgets. Next, you add the Slot \(free) widget from the macOS widget gallery."
+        return "It gets **Slot \(free)**, one of four numbered widgets. Next, you place the Slot \(free) widget from the macOS widget gallery."
     }
 
     private func pinned(_ slot: Int) -> some View {
@@ -950,7 +952,8 @@ struct DesktopDock: View {
                 HStack(alignment: .top, spacing: 14) {
                     step(1, "Right-click the desktop and choose **Edit Widgets**.")
                     step(2, "Search for **Dayslats** in the widget gallery.")
-                    step(3, "Drag the **Slot \(slot)** widget onto the desktop.")
+                    // Next up can be showing this very event, and look the same.
+                    step(3, "Drag the **Slot \(slot)** widget, not Next up, onto the desktop.")
                 }
                 .transition(.opacity.combined(with: .offset(y: -6)))
             }
@@ -1313,7 +1316,11 @@ struct RepeatField: View {
         // it is still in use: say so here, where the dates would be.
         if let recurrence = event.recurrence, let text = typed.wrappedValue,
             !(Int(text).map { (recurrence.least...Recurrence.longest).contains($0) } ?? false) {
-            return String(localized: "Type a number from \(recurrence.least) to \(Recurrence.longest).")
+            let range = String(localized: "Type a number from \(recurrence.least) to \(Recurrence.longest).")
+            // Why not every day, where that is what was tried.
+            return recurrence.unit == .day && Int(text) == 1
+                ? String(localized: "A countdown that started over every day would have nothing to count.") + " " + range
+                : range
         }
         guard event.recurrence != nil else {
             guard event.isOver(at: now) else {
@@ -1517,8 +1524,10 @@ struct StyleGlyph: View {
                 GeometryReader { geo in
                     HStack(spacing: 0) {
                         Spacer(minLength: 0)
+                        // Never none of it and never all: without its
+                        // divide, Fill is Numeral. The cards above are exact.
                         event.remainderTint
-                            .frame(width: geo.size.width * (1 - progress))
+                            .frame(width: geo.size.width * (1 - min(max(progress, 0.12), 0.88)))
                     }
                 }
                 Text(value)
@@ -1737,7 +1746,7 @@ struct NewEventSheet: View {
                             ? "No widget of its own for now. You can set one up later."
                             : model.placedSlots.contains(slot)
                                 ? "Your Slot \(slot) widget is empty and will show it straight away."
-                                : "It gets Slot \(slot), one of four numbered widgets. Next, you add the Slot \(slot) widget from the macOS widget gallery.")
+                                : "It gets Slot \(slot), one of four numbered widgets. Next, you place the Slot \(slot) widget from the macOS widget gallery.")
                             .font(Face.text(11.5))
                             .foregroundStyle(Color.quiet)
                     }

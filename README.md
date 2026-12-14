@@ -145,6 +145,8 @@ that is running now.
 2. Right-click the desktop and choose **Edit Widgets**.
 3. Search for **Dayslats**.
 4. Drag the widget for that slot to the desktop or into Notification Centre.
+   **Next up** can look the same while your event is the soonest; it moves on
+   to another event later, and the slot widget does not.
 
 #### If Dayslats is missing from the widget gallery
 
@@ -193,10 +195,16 @@ credits.
 ### If Dayslats could not read your events
 
 Nothing is thrown away. Dayslats keeps the file it could not read as
-`events-unreadable-…json` beside `events.json` (**Show in Finder** takes you
-there) and starts with an empty list. If a newer Dayslats wrote the file,
-update Dayslats first. To put the events back, quit Dayslats, move the current
-`events.json` aside and rename the copy to `events.json`.
+`events-unreadable-…json` beside `events.json` and starts with an empty list.
+**Show in Finder**, in the alert or in Settings, takes you to the folder.
+
+- **A newer Dayslats wrote the file** (you went back to an older copy of the
+  app): update Dayslats, quit it, move the current `events.json` aside and
+  rename the kept copy to `events.json`.
+- **The file is damaged:** the kept copy holds the same damaged contents, so
+  renaming it will not help by itself. Put back a copy from a backup such as
+  Time Machine, or open the kept copy in a text editor: it is plain JSON, and
+  a cut-off ending can often be mended by hand.
 
 ## How it works
 

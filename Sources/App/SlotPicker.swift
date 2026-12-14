@@ -47,6 +47,16 @@ struct SlotPicker: View {
                 .padding(.bottom, 9)
                 .accessibilityAddTraits(.isHeader)
             ForEach(slots, id: \.self) { row($0) }
+            // "Replaces" could be read as the other event going altogether.
+            if slots.contains(where: { $0 != event.slot && model.occupant(of: $0) != nil }) {
+                Text("A replaced event stays in your list, without a slot.")
+                    .font(Face.text(11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 7)
+                    .padding(.bottom, 3)
+            }
         }
         .padding(8)
         .frame(width: width)
@@ -204,6 +214,7 @@ struct SlotTile: View {
     var side: CGFloat = 30
     /// Draws a plus in the empty slot, where a click would fill it.
     var fillable = false
+    @Environment(\.strongEdges) private var strongEdges
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: side * 4 / 15, style: .continuous)
@@ -228,7 +239,7 @@ struct SlotTile: View {
                     }
                     .overlay(
                         shape.strokeBorder(
-                            Color.primary.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                            Color.primary.opacity(strongEdges ? 0.65 : 0.32), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
             }
         }
         .accessibilityHidden(true)

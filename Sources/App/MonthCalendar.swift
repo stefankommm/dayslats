@@ -175,6 +175,7 @@ struct MonthCalendar: View {
         // either side can be, and must not look as if they could not.
         .opacity(allowed ? (inMonth ? 1 : 0.55) : 0.22)
         .disabled(!allowed)
+        .help(allowed ? "" : "An event ends after it starts: this day is too early")
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + (today ? ", today" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
