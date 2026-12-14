@@ -20,6 +20,8 @@ struct MonthCalendar: View {
     /// the date on a click, Return or Space.
     private let cursor: State<Date>
     @FocusState private var focused: Bool
+    /// The days run right to left in Arabic or Hebrew, and the arrow keys with them.
+    @Environment(\.layoutDirection) private var direction
 
     private static let cell = CGSize(width: 34, height: 30)
     private var calendar: Calendar { Calendar.current }
@@ -51,8 +53,8 @@ struct MonthCalendar: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(.leftArrow) { move(days: -1) }
-        .onKeyPress(.rightArrow) { move(days: 1) }
+        .onKeyPress(.leftArrow) { move(days: direction == .rightToLeft ? 1 : -1) }
+        .onKeyPress(.rightArrow) { move(days: direction == .rightToLeft ? -1 : 1) }
         .onKeyPress(.upArrow) { move(days: -7) }
         .onKeyPress(.downArrow) { move(days: 7) }
         .onKeyPress(keys: [.return, "\u{3}", .space]) { _ in choose(cursor.wrappedValue); return .handled }
@@ -76,18 +78,18 @@ struct MonthCalendar: View {
                 .padding(.leading, 6)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
-            stepButton("chevron.left", "Previous month") { show(monthsAway: -1) }
+            stepButton("chevron.backward", "Previous month") { show(monthsAway: -1) }
                 .disabled(!canGoBack)
-            stepButton("chevron.right", "Next month") { show(monthsAway: 1) }
+            stepButton("chevron.forward", "Next month") { show(monthsAway: 1) }
         }
     }
 
     private var weekdays: some View {
-        let symbols = calendar.shortStandaloneWeekdaySymbols
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
         let first = calendar.firstWeekday - 1
         return HStack(spacing: 0) {
             ForEach(0..<7, id: \.self) { index in
-                Text(String(symbols[(first + index) % 7].prefix(2)))
+                Text(symbols[(first + index) % 7])
                     .font(Face.text(10.5))
                     .foregroundStyle(.secondary)
                     .frame(width: Self.cell.width)
@@ -168,6 +170,7 @@ struct MonthCalendar: View {
                 .frame(width: 28, height: 26)
                 .background(Color.primary.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contrastEdge(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -183,6 +186,7 @@ struct MonthCalendar: View {
                 .frame(height: 24)
                 .background(Color.primary.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contrastEdge(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
