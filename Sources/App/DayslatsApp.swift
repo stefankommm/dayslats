@@ -220,11 +220,22 @@ final class AppModel: ObservableObject {
     func binding(for id: CountdownEvent.ID) -> Binding<CountdownEvent>? {
         guard events.contains(where: { $0.id == id }) else { return nil }
         return Binding(
-            get: { self.events.first { $0.id == id } ?? CountdownEvent() },
+            get: { (self.events.first { $0.id == id } ?? CountdownEvent()).resolved(at: self.now) },
             set: { updated in
-                if let index = self.events.firstIndex(where: { $0.id == id }) {
-                    self.events[index] = updated
+                guard let index = self.events.firstIndex(where: { $0.id == id }) else { return }
+                let stored = self.events[index]
+                let shown = stored.resolved(at: self.now)
+                var next = updated
+                // A repeating event on a later round is shown with that round's
+                // dates. They are saved only when the dates or the repeat were
+                // changed; otherwise the event keeps the dates it was given,
+                // which every round is counted from.
+                if updated.start == shown.start, updated.end == shown.end,
+                    updated.recurrence == stored.recurrence {
+                    next.start = stored.start
+                    next.end = stored.end
                 }
+                self.events[index] = next
             })
     }
 }
@@ -240,7 +251,7 @@ struct DayslatsApp: App {
                 .frame(minWidth: 860, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 880, height: 720)
+        .defaultSize(width: 880, height: 770)
         .commands { EventCommands(model: model) }
     }
 }
@@ -320,19 +331,29 @@ enum Snapshot {
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
             make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 4),
         ]
+        // Due on the first of the month and already past: it shows as the
+        // round that ends on the first of next month.
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: today))!
+        var rent = make("Rent", "banknote.fill", "#D43A8C", .gradient, left: 0, span: 0)
+        rent.end = first
+        rent.start = cal.date(byAdding: .month, value: -1, to: first)!
+        rent.recurrence = .monthly
+        events.append(rent)
         // Thesis deadline first, as in the README's pictures.
         for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
         return events
     }
 
-    /// The main window's content with any open popover drawn over it, since a
-    /// popover is a window of its own.
+    /// The main window's content with any open popover or sheet drawn over it,
+    /// since each is a window of its own.
     private static func picture() -> NSBitmapImageRep? {
         guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
             let content = main.contentView
         else { return nil }
-        var layers = [(view: content, frame: main.convertToScreen(content.convert(content.bounds, to: nil)))]
-        for window in NSApp.windows where window.isVisible && "\(type(of: window))".contains("Popover") {
+        // The frame view, so the window's three buttons are in the picture.
+        var layers = [(view: content.superview ?? content, frame: main.frame)]
+        for window in NSApp.windows
+        where window.isVisible && ("\(type(of: window))".contains("Popover") || window === main.attachedSheet) {
             if let view = window.contentView?.superview { layers.append((view, window.frame)) }
         }
         let canvas = layers[0].frame

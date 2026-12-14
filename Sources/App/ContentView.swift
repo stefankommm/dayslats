@@ -224,10 +224,18 @@ struct SidebarRow: View {
                 Text(event.displayTitle)
                     .font(Face.title(13))
                     .lineLimit(1)
-                Text(subtitle)
-                    .font(Face.text(10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 3) {
+                    if event.recurrence != nil {
+                        Image(systemName: "repeat")
+                            .font(.system(size: 8.5, weight: .bold))
+                    }
+                    Text(subtitle)
+                        .font(Face.text(10.5))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.label.lowercased())" } ?? subtitle)
             }
             Spacer(minLength: 6)
             if over {
@@ -284,6 +292,9 @@ struct Studio: View {
                     WidgetTray(event: $event)
                     VStack(alignment: .leading, spacing: 18) {
                         row("Dates") { DateFields(event: $event) }
+                        row("Repeat", alignment: .top, labelInset: 7) {
+                            RepeatField(event: $event, now: model.now)
+                        }
                         row("Style", alignment: .top) { StylePicker(event: $event, now: model.now) }
                         row("Colour") { SwatchPicker(colorHex: $event.colorHex) }
                         row("Icon", alignment: .top) { IconPicker(event: $event) }
@@ -346,7 +357,7 @@ struct Studio: View {
     }
 
     private func row<Content: View>(
-        _ label: String, alignment: VerticalAlignment = .center,
+        _ label: String, alignment: VerticalAlignment = .center, labelInset: CGFloat = 3,
         @ViewBuilder content: () -> Content
     ) -> some View {
         HStack(alignment: alignment, spacing: 0) {
@@ -354,7 +365,7 @@ struct Studio: View {
                 .font(Face.text(12))
                 .foregroundStyle(.secondary)
                 .frame(width: Self.labelWidth, alignment: .leading)
-                .padding(.top, alignment == .top ? 3 : 0)
+                .padding(.top, alignment == .top ? labelInset : 0)
             content()
             Spacer(minLength: 0)
         }
@@ -618,10 +629,73 @@ struct DateFields: View {
     }
 
     /// Midnight after the given moment: the earliest an event starting then can end.
-    static func dayAfter(_ date: Date) -> Date {
-        let calendar = Calendar.current
-        let day = calendar.startOfDay(for: date)
-        return calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+    static func dayAfter(_ date: Date) -> Date { Calendar.current.dayAfter(date) }
+}
+
+/// A choice in a short row of them. The chosen one is drawn solid.
+struct Chip: View {
+    let label: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(selected ? Face.title(12) : Face.text(12))
+                .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
+                .padding(.horizontal, 9)
+                .frame(height: 28)
+                .background(selected ? Color.primary : Color.primary.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Whether the event starts over when it ends, and under the choices, what
+/// that will mean for this event in plain words.
+struct RepeatField: View {
+    @Binding var event: CountdownEvent
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Chip(label: "Never", selected: event.recurrence == nil) { event.recurrence = nil }
+                ForEach(Recurrence.allCases) { choice in
+                    Chip(label: choice.label, selected: event.recurrence == choice) {
+                        event.recurrence = choice
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Repeat")
+            Text(caption)
+                .font(Face.text(11.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .animation(.snappy(duration: 0.2), value: event.recurrence)
+    }
+
+    private var caption: String {
+        guard event.recurrence != nil else {
+            guard event.isOver(at: now) else {
+                return "Counts down once. After the end date it moves to Finished."
+            }
+            let ended = Calendar.current.isDate(event.end, inSameDayAs: now)
+                ? "today" : event.end.formatted(date: .abbreviated, time: .omitted)
+            return "Ended \(ended). Choose Weekly, Monthly or Yearly to count down to the next one."
+        }
+        // The round after this one, which begins the day after this one ends.
+        let next = event.resolved(at: Calendar.current.dayAfter(event.end)).end
+            .formatted(date: .abbreviated, time: .omitted)
+        if event.isOver(at: now) { return "Starts over tomorrow and counts down to \(next)." }
+        let end = event.end.formatted(date: .abbreviated, time: .omitted)
+        return "After \(end) it starts over and counts down to \(next)."
     }
 }
 
@@ -940,6 +1014,12 @@ struct NewEventSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Does it repeat?")
+                    .font(Face.title(13))
+                RepeatField(event: $event, now: model.now)
+            }
+
             if let slot = model.draftSlotOffer {
                 Toggle(isOn: Binding(
                     get: { event.slot != nil }, set: { event.slot = $0 ? slot : nil })
@@ -993,20 +1073,6 @@ struct NewEventSheet: View {
         let calendar = Calendar.current
         let target = calendar.date(byAdding: step, to: calendar.startOfDay(for: event.start)) ?? event.end
         let selected = Calendar.current.isDate(target, inSameDayAs: event.end)
-        return Button {
-            event.end = target
-        } label: {
-            Text(label)
-                .font(selected ? Face.title(12) : Face.text(12))
-                .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
-                .padding(.horizontal, 9)
-                .frame(height: 28)
-                .background(selected ? Color.primary : Color.primary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        return Chip(label: label, selected: selected) { event.end = target }
     }
 }
