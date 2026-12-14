@@ -115,9 +115,10 @@ struct SlotPicker: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(Color.primary.opacity(current ? 0.09 : 0), lineWidth: 1))
+            .animation(Motion.hover, value: lit)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy(scale: 0.98))
         .onHover { inside in
             if inside {
                 keyed.wrappedValue = false
@@ -249,6 +250,8 @@ struct DockButton: View {
                 .background(Color.primary.opacity(fill))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
+                .scaleEffect(configuration.isPressed && !Motion.still ? 0.96 : 1)
+                .animation(Motion.hover, value: fill)
         }
     }
 }

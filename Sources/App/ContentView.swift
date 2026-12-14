@@ -15,8 +15,10 @@ struct ContentView: View {
                 if let id = model.selection, let binding = model.binding(for: id) {
                     Studio(event: binding)
                         .id(id)
+                        .transition(.opacity)
                 } else {
                     EmptyState()
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,6 +81,9 @@ extension View {
 
 struct EmptyState: View {
     @EnvironmentObject private var model: AppModel
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    /// False until the view is on show; then the slats stand up one by one.
+    private let risen = State(initialValue: Motion.still)
 
     var body: some View {
         VStack(spacing: 14) {
@@ -86,11 +91,14 @@ struct EmptyState: View {
                 ForEach(0..<9, id: \.self) { index in
                     Rectangle()
                         .frame(width: 7, height: 44)
-                        .opacity(index < 6 ? 0.8 : 0.2)
+                        .scaleEffect(y: risen.wrappedValue ? 1 : 0.1, anchor: .bottom)
+                        .opacity(risen.wrappedValue ? (index < 6 ? 0.8 : 0.2) : 0)
+                        .animation(Motion.settle?.delay(0.15 + Double(index) * 0.04), value: risen.wrappedValue)
                 }
             }
             .padding(.bottom, 10)
             .accessibilityHidden(true)
+            .onAppear { risen.wrappedValue = true }
             Text("What are you looking forward to?")
                 .font(Face.title(20))
             Text("Add a launch, a trip or a birthday and count the days.")
@@ -110,6 +118,8 @@ struct EmptyState: View {
 struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
     @FocusState private var focused: Bool
+    /// The selection's fill, which slides from row to row.
+    @Namespace private var marker
 
     var body: some View {
         let upcoming = model.sortedEvents.filter { !$0.isFinished(at: model.now) }
@@ -130,11 +140,10 @@ struct Sidebar: View {
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 24)
-                    .background(Color.primary.opacity(0.07))
-                    .clipShape(Capsule())
+                    .ground(Capsule(), rest: 0.07, lift: 0.13)
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy())
                 .help("New event (⌘N)")
             }
             .padding(.horizontal, 12)
@@ -158,6 +167,8 @@ struct Sidebar: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
+                // A new end date slides the row to its new place.
+                .animation(Motion.settle, value: model.sortedEvents.map(\.id))
             }
             // Arrow keys can move the selection past the visible rows.
             .onChange(of: model.selection) { _, id in
@@ -189,9 +200,11 @@ struct Sidebar: View {
                 model.select(event.id)
                 focused = true
             } label: {
-                SidebarRow(event: event, now: model.now, selected: model.selection == event.id)
+                SidebarRow(
+                    event: event, now: model.now, selected: model.selection == event.id, marker: marker)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Springy(scale: 0.985))
+            .transition(.opacity)
             .contextMenu {
                 Button("Delete Event…", role: .destructive) { model.requestDelete(event.id) }
             }
@@ -207,19 +220,26 @@ struct SidebarRow: View {
     let event: CountdownEvent
     let now: Date
     let selected: Bool
+    /// Shared by every row, so the selection's fill can slide between them.
+    let marker: Namespace.ID
 
     var body: some View {
         let h = event.headline(at: now)
         let finished = event.isFinished(at: now)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Hovering { hovered in
         HStack(spacing: 10) {
             Image(systemName: event.symbol)
                 .font(.system(size: 13, weight: .bold))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(event.onSurface)
                 .frame(width: 30, height: 30)
                 .background(event.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .opacity(finished ? 0.55 : 1)
+                .animation(Motion.quick, value: event.symbol)
+                .animation(Motion.settle, value: event.colorHex)
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.displayTitle)
                     .font(Face.title(13))
@@ -252,7 +272,8 @@ struct SidebarRow: View {
                     Text(h.value)
                         .font(Face.numeral(25))
                         .padding(.bottom, -6)
-                        .contentTransition(.numericText())
+                        .contentTransition(.numericText(value: Double(h.value) ?? 0))
+                        .animation(Motion.quick, value: h.value)
                     Text(h.unit.hasPrefix("hour") ? "h" : "d")
                         .font(Face.text(11))
                         .foregroundStyle(.secondary)
@@ -262,10 +283,16 @@ struct SidebarRow: View {
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(selected ? 0.09 : 0)))
+        .background {
+            if selected {
+                shape.fill(Color.primary.opacity(0.09))
+                    .matchedGeometryEffect(id: "selection", in: marker)
+            } else if hovered {
+                shape.fill(Color.primary.opacity(0.045))
+            }
+        }
         .contentShape(Rectangle())
+        }
     }
 
     private var subtitle: String {
@@ -325,11 +352,14 @@ struct Studio: View {
         HStack(spacing: 12) {
             Image(systemName: event.symbol)
                 .font(.system(size: 16, weight: .bold))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(event.onSurface)
                 .frame(width: 38, height: 38)
                 .background(event.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .hairline(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .animation(Motion.quick, value: event.symbol)
+                .animation(Motion.settle, value: event.colorHex)
                 .accessibilityHidden(true)
             TextField("Event name", text: $event.title, prompt: Text("Event name"))
                 .textFieldStyle(.plain)
@@ -343,6 +373,8 @@ struct Studio: View {
                         .fill(Color.primary.opacity(nameFocused ? 0.06 : nameHovered.wrappedValue ? 0.045 : 0)))
                 .padding(.leading, -8)
                 .onHover { nameHovered.wrappedValue = $0 }
+                .animation(Motion.hover, value: nameHovered.wrappedValue)
+                .animation(Motion.hover, value: nameFocused)
                 // Return or Escape ends the edit and gives the arrow keys back to the list.
                 .onSubmit { model.sidebarFocusRequests += 1 }
                 .onExitCommand { model.sidebarFocusRequests += 1 }
@@ -351,13 +383,19 @@ struct Studio: View {
             Button {
                 model.requestDelete(event.id)
             } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+                // Under the pointer it says what it does: red, on a red ground.
+                Hovering { hovered in
+                    Image(systemName: "trash")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(hovered ? Color.red : Color.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.red.opacity(hovered ? 0.12 : 0)))
+                        .contentShape(Rectangle())
+                }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .buttonStyle(Springy(scale: 0.9))
             .help("Delete event (⌘⌫)")
             .accessibilityLabel("Delete event")
         }
@@ -384,18 +422,36 @@ struct CardTile: View {
     let event: CountdownEvent
     let now: Date
     var wide = false
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    /// False until the card is on show; then its marks fill up to today.
+    private let drawn = State(initialValue: Motion.still)
 
     var body: some View {
         let glass = Self.desktopIsGlass
         let shape = RoundedRectangle(cornerRadius: glass ? 27 : 22, style: .continuous)
-        EventCard(event: event, now: now, wide: wide)
+        let size = CGSize(width: wide ? 344 : 164, height: 164)
+        let reveal = drawn.wrappedValue ? 1.0 : 0
+        EventCard(event: event, now: now, wide: wide, reveal: reveal)
             .padding(16)
-            .frame(width: wide ? 344 : 164, height: 164)
-            .background(EventSurface(event: event, now: now))
+            .frame(width: size.width, height: size.height)
+            .background(EventSurface(event: event, now: now, reveal: reveal))
             .overlay { if glass { Self.sheen } }
             .clipShape(shape)
             .hairline(shape)
             .overlay { if glass { shape.strokeBorder(Self.rim, lineWidth: 1.5).blendMode(.plusLighter) } }
+            .modifier(Tilt(size: size))
+            .animation(Motion.settle, value: look)
+            .onAppear {
+                withAnimation(Motion.sweep) { drawn.wrappedValue = true }
+            }
+    }
+
+    /// Everything a change of which is animated: the dates, style, colour and
+    /// icon, and the count. Not the name, which would blur while it is typed.
+    private var look: [AnyHashable] {
+        var unnamed = event
+        unnamed.title = ""
+        return [unnamed, event.headline(at: now).value, event.progress(at: now)]
     }
 
     /// From macOS 26 the desktop sets widgets in glass: the colour is lit from
@@ -451,8 +507,8 @@ struct WidgetTray: View {
         .background(Color.primary.opacity(0.045))
         .clipShape(shape)
         .hairline(shape)
-        .animation(.snappy(duration: 0.25), value: event.slot)
-        .animation(.snappy(duration: 0.25), value: model.placedSlots)
+        .animation(Motion.settle, value: event.slot)
+        .animation(Motion.settle, value: model.placedSlots)
     }
 
     private func preview(wide: Bool, caption: String) -> some View {
@@ -545,6 +601,9 @@ struct DesktopDock: View {
                 Image(systemName: placed ? "checkmark.circle.fill" : "macwindow.badge.plus")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(placed ? Color.green : Color.secondary)
+                    // The tick lands with a bounce once the widget is out.
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: placed)
                     .accessibilityHidden(true)
                 Text(placed
                     ? "Showing in your “Slot \(slot)” widget"
@@ -553,7 +612,7 @@ struct DesktopDock: View {
                 if placed {
                     // The widget may sit in Notification Centre, or a second copy may be wanted.
                     Button(stepsReopened.wrappedValue ? "Hide steps" : "How to add it") {
-                        stepsReopened.wrappedValue.toggle()
+                        withAnimation(Motion.settle) { stepsReopened.wrappedValue.toggle() }
                     }
                     .buttonStyle(.link)
                     .font(Face.text(11.5))
@@ -582,6 +641,7 @@ struct DesktopDock: View {
                     step(2, "Search for **Dayslats** in the widget gallery.")
                     step(3, "Drag the **Slot \(slot)** widget onto the desktop.")
                 }
+                .transition(.opacity.combined(with: .offset(y: -6)))
             }
         }
     }
@@ -623,6 +683,8 @@ struct DateFields: View {
                 .font(Face.text(12))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 8)
+                .contentTransition(.numericText(value: Double(event.spanDays)))
+                .animation(Motion.quick, value: event.spanDays)
         }
     }
 
@@ -647,20 +709,30 @@ struct DateFields: View {
 struct Chip: View {
     let label: String
     let selected: Bool
+    /// Shared by a row of chips where one is always chosen, so the solid
+    /// ground slides from the old choice to the new.
+    var slide: Namespace.ID? = nil
     let action: () -> Void
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         Button(action: action) {
             Text(label)
                 .font(selected ? Face.title(12) : Face.text(12))
                 .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
                 .padding(.horizontal, 9)
                 .frame(height: 28)
-                .background(selected ? Color.primary : Color.primary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background {
+                    if selected, let slide {
+                        shape.fill(Color.primary).matchedGeometryEffect(id: "chosen", in: slide)
+                    } else if selected {
+                        shape.fill(Color.primary)
+                    }
+                }
+                .ground(shape, lift: selected ? 0.06 : 0.105)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy())
         .fixedSize()
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -688,6 +760,9 @@ struct RepeatField: View {
     /// The count as typed, while it is being typed.
     private let typed = State<String?>(initialValue: nil)
     @FocusState private var typing: Bool
+    /// The solid ground of the chosen repeat, and of the chosen unit.
+    @Namespace private var choice
+    @Namespace private var unitChoice
 
     init(event: Binding<CountdownEvent>, now: Date, stored: CountdownEvent, brief: Bool = false) {
         _event = event
@@ -706,17 +781,20 @@ struct RepeatField: View {
         let isCustom = custom.wrappedValue && event.recurrence != nil
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                Chip(label: "Never", selected: event.recurrence == nil) {
+                Chip(label: "Never", selected: event.recurrence == nil, slide: choice) {
                     custom.wrappedValue = false
                     choose(nil)
                 }
                 ForEach(Self.presets, id: \.label) { preset in
-                    Chip(label: preset.label, selected: !isCustom && event.recurrence == preset.value) {
+                    Chip(
+                        label: preset.label, selected: !isCustom && event.recurrence == preset.value,
+                        slide: choice
+                    ) {
                         custom.wrappedValue = false
                         choose(preset.value)
                     }
                 }
-                Chip(label: "Custom", selected: isCustom) {
+                Chip(label: "Custom", selected: isCustom, slide: choice) {
                     custom.wrappedValue = true
                     // Starts from the repeat it has, or from a fortnight.
                     if event.recurrence == nil { choose(Recurrence(every: 2, unit: .week)) }
@@ -726,6 +804,7 @@ struct RepeatField: View {
             .accessibilityLabel("Repeat")
             if isCustom, let recurrence = event.recurrence {
                 interval(recurrence)
+                    .transition(.opacity.combined(with: .offset(y: -6)))
             }
             if !(brief && event.recurrence == nil) {
                 Text(caption)
@@ -734,8 +813,8 @@ struct RepeatField: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .animation(.snappy(duration: 0.2), value: event.recurrence)
-        .animation(.snappy(duration: 0.2), value: isCustom)
+        .animation(Motion.quick, value: event.recurrence)
+        .animation(Motion.quick, value: isCustom)
     }
 
     /// Sets the repeat, in one write. A repeat turned on in this visit is a
@@ -807,7 +886,7 @@ struct RepeatField: View {
             ForEach(Recurrence.Unit.allCases) { unit in
                 Chip(
                     label: recurrence.count == 1 ? unit.rawValue : "\(unit.rawValue)s",
-                    selected: recurrence.unit == unit
+                    selected: recurrence.unit == unit, slide: unitChoice
                 ) { choose(Recurrence(every: recurrence.count, unit: unit)) }
             }
         }
@@ -829,9 +908,10 @@ struct RepeatField: View {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
                 .frame(width: 22, height: 28)
+                .ground(Rectangle(), rest: 0)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy(scale: 0.85, disabled: 1))
         .foregroundStyle(.secondary)
         .opacity(possible ? 1 : 0.35)
         .disabled(!possible)
@@ -893,14 +973,16 @@ struct DateButton: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .fixedSize()
+                    // The parts of the date that changed roll over.
+                    .contentTransition(.numericText())
+                    .animation(Motion.quick, value: date)
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(Color.primary.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .ground(RoundedRectangle(cornerRadius: 8, style: .continuous), rest: open.wrappedValue ? 0.13 : 0.06)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy())
         .help("Change the \(label.lowercased())")
         .accessibilityLabel(label)
         .accessibilityValue(date.formatted(date: .long, time: .omitted))
@@ -916,36 +998,48 @@ struct DateButton: View {
 struct StylePicker: View {
     @Binding var event: CountdownEvent
     let now: Date
+    /// The frame round the chosen style, which slides from one to the next.
+    @Namespace private var frame
 
     var body: some View {
+        let ring = RoundedRectangle(cornerRadius: 12, style: .continuous)
         HStack(spacing: 8) {
             ForEach(CardStyle.allCases) { style in
                 let selected = event.style == style
                 Button {
                     event.style = style
                 } label: {
-                    VStack(spacing: 6) {
-                        StyleGlyph(event: event, style: style, now: now)
-                            .frame(width: 86, height: 52)
-                            .background(event.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .hairline(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .padding(3)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(Color.primary, lineWidth: selected ? 2 : 0))
-                        Text(style.label)
-                            .font(selected ? Face.title(11.5) : Face.text(11.5))
-                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    Hovering { hovered in
+                        VStack(spacing: 6) {
+                            StyleGlyph(event: event, style: style, now: now)
+                                .frame(width: 86, height: 52)
+                                .background(event.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .hairline(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .padding(3)
+                                .overlay {
+                                    if selected {
+                                        ring.strokeBorder(Color.primary, lineWidth: 2)
+                                            .matchedGeometryEffect(id: "chosen", in: frame)
+                                    } else if hovered {
+                                        ring.strokeBorder(Color.primary.opacity(0.22), lineWidth: 2)
+                                    }
+                                }
+                            Text(style.label)
+                                .font(selected ? Face.title(11.5) : Face.text(11.5))
+                                .foregroundStyle(selected || hovered ? Color.primary : Color.secondary)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy(scale: 0.97))
                 .accessibilityLabel("\(style.label) style")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .animation(.snappy(duration: 0.2), value: event.style)
+        .animation(Motion.quick, value: event.style)
+        // A new colour washes over the card, its tile and these together.
+        .animation(Motion.settle, value: event.colorHex)
     }
 }
 
@@ -961,29 +1055,11 @@ struct StyleGlyph: View {
         ZStack {
             switch style {
             case .bar:
-                let count = 16
-                let filled = Int((progress * Double(count)).rounded(.down))
-                HStack(spacing: 2) {
-                    ForEach(0..<count, id: \.self) { index in
-                        Rectangle().opacity(index < filled ? 1 : 0.28)
-                    }
-                }
-                .frame(height: 22)
-                .padding(.horizontal, 10)
+                SlatRow(count: 16, progress: progress)
+                    .frame(height: 22)
+                    .padding(.horizontal, 10)
             case .dots:
-                let columns = 9, rows = 3
-                let filled = Int((progress * Double(columns * rows)).rounded())
-                VStack(spacing: 2) {
-                    ForEach(0..<rows, id: \.self) { row in
-                        HStack(spacing: 2) {
-                            ForEach(0..<columns, id: \.self) { column in
-                                Rectangle()
-                                    .opacity(row * columns + column < filled ? 1 : 0.28)
-                                    .frame(width: 6, height: 6)
-                            }
-                        }
-                    }
-                }
+                DotGrid(columns: 9, rows: 3, progress: progress, side: 6)
             case .gradient:
                 GeometryReader { geo in
                     HStack(spacing: 0) {
@@ -1033,20 +1109,25 @@ struct SwatchPicker: View {
                 Button {
                     colorHex = stock.hex
                 } label: {
-                    Circle()
-                        .fill(Color(hex: stock.hex))
-                        .frame(width: 22, height: 22)
-                        .hairline(Circle())
-                        .overlay {
-                            if selected {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 10, weight: .heavy))
-                                    .foregroundStyle(Self.isLight(stock.hex) ? Stock.ink : .white)
+                    Hovering { hovered in
+                        Circle()
+                            .fill(Color(hex: stock.hex))
+                            .frame(width: 22, height: 22)
+                            .hairline(Circle())
+                            .overlay {
+                                if selected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 10, weight: .heavy))
+                                        .foregroundStyle(Self.isLight(stock.hex) ? Stock.ink : .white)
+                                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                                }
                             }
-                        }
-                        .contentShape(Circle())
+                            // Grows a little under the pointer, like a paint chip picked up.
+                            .scaleEffect(hovered && !Motion.still ? 1.14 : 1)
+                            .contentShape(Circle())
+                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy(scale: 0.88))
                 .help(stock.name)
                 .accessibilityLabel(stock.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1060,6 +1141,7 @@ struct SwatchPicker: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 6)
         }
+        .animation(Motion.quick, value: name)
     }
 
     private var name: String {
@@ -1113,20 +1195,23 @@ struct IconPicker: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(selected ? event.onSurface : Color.primary.opacity(0.75))
                         .frame(width: 36, height: 30)
-                        .background(selected ? event.surface : Color.primary.opacity(0.05))
+                        .background { if selected { event.surface } }
+                        .ground(Rectangle(), rest: 0.05)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(selected ? 0.35 : 0), lineWidth: 1))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy(scale: 0.9))
                 .help(item.name)
                 .accessibilityLabel(item.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .fixedSize()
+        .animation(Motion.quick, value: event.symbol)
+        .animation(Motion.settle, value: event.colorHex)
     }
 }
 
@@ -1165,6 +1250,7 @@ struct NewEventSheet: View {
                     quick("1 month", DateComponents(month: 1))
                     quick("3 months", DateComponents(month: 3))
                 }
+                .animation(Motion.quick, value: event.end)
                 Text("The countdown starts now. You can change the start, style and colour afterwards.")
                     .font(Face.text(11.5))
                     .foregroundStyle(.secondary)

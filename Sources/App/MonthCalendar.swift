@@ -19,6 +19,8 @@ struct MonthCalendar: View {
     /// The highlighted day, which also decides the month on show. It becomes
     /// the date on a click, Return or Space.
     private let cursor: State<Date>
+    /// Which way the month on show last turned: 1 forwards, -1 back.
+    private let turned = State(initialValue: 1)
     @FocusState private var focused: Bool
 
     private static let cell = CGSize(width: 34, height: 30)
@@ -74,6 +76,8 @@ struct MonthCalendar: View {
             Text(month.formatted(.dateTime.month(.wide).year()))
                 .font(Face.title(14))
                 .padding(.leading, 6)
+                .contentTransition(.opacity)
+                .animation(Motion.quick, value: month)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             stepButton("chevron.left", "Previous month") { show(monthsAway: -1) }
@@ -108,6 +112,8 @@ struct MonthCalendar: View {
                 }
             }
         }
+        // A new month comes in from the side it was stepped towards.
+        .arrives(on: month, from: turned.wrappedValue)
     }
 
     private var footer: some View {
@@ -144,6 +150,7 @@ struct MonthCalendar: View {
                 .foregroundStyle(selected ? onTint : inMonth ? Color.primary : Color.secondary)
                 .frame(width: Self.cell.width - 2, height: Self.cell.height)
                 .background(selected ? tint : Color.clear)
+                .ground(Rectangle(), rest: 0, lift: selected ? 0 : 0.08)
                 .clipShape(shape)
                 // The chosen day's outline is the heavier one, so it still
                 // stands out when the event's colour is close to the background.
@@ -154,7 +161,7 @@ struct MonthCalendar: View {
                 .frame(width: Self.cell.width)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy(scale: 0.9, disabled: 0.5))
         .opacity(allowed ? (inMonth ? 1 : 0.6) : 0.5)
         .disabled(!allowed)
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + (today ? ", today" : ""))
@@ -166,11 +173,10 @@ struct MonthCalendar: View {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .bold))
                 .frame(width: 28, height: 26)
-                .background(Color.primary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .ground(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy(scale: 0.9))
         .help(label)
         .accessibilityLabel(label)
     }
@@ -181,11 +187,10 @@ struct MonthCalendar: View {
                 .font(Face.text(11.5))
                 .padding(.horizontal, 9)
                 .frame(height: 24)
-                .background(Color.primary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .ground(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy())
     }
 
     // MARK: Days
@@ -234,7 +239,9 @@ struct MonthCalendar: View {
     /// Highlights a day, held to midnight and to the days that can be chosen.
     private func highlight(_ day: Date?) {
         guard let day else { return }
-        cursor.wrappedValue = max(calendar.startOfDay(for: day), earliest ?? .distantPast)
+        let next = max(calendar.startOfDay(for: day), earliest ?? .distantPast)
+        if Self.monthStart(of: next) != month { turned.wrappedValue = next > cursor.wrappedValue ? 1 : -1 }
+        cursor.wrappedValue = next
     }
 
     private static func monthStart(of date: Date) -> Date {

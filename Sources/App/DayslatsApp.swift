@@ -141,7 +141,7 @@ final class AppModel: ObservableObject {
     }
 
     func select(_ id: CountdownEvent.ID?) {
-        withAnimation(.snappy(duration: 0.3)) { selection = id }
+        withAnimation(Motion.settle) { selection = id }
     }
 
     /// Moves the selection up or down the sidebar order.
@@ -179,8 +179,11 @@ final class AppModel: ObservableObject {
         lastDraft = event
         draft = nil
         if let slot = event.slot, occupant(of: slot) != nil { event.slot = firstFreeSlot }
-        events.append(event)
-        selection = event.id
+        // The new row slides into its place in the list as the sheet leaves.
+        withAnimation(Motion.settle) {
+            events.append(event)
+            selection = event.id
+        }
     }
 
     /// Falls back to the last draft so the sheet keeps its content while closing.
@@ -201,8 +204,10 @@ final class AppModel: ObservableObject {
     }
 
     func delete(_ id: CountdownEvent.ID) {
-        events.removeAll { $0.id == id }
-        if selection == id { selection = sortedEvents.first?.id }
+        withAnimation(Motion.settle) {
+            events.removeAll { $0.id == id }
+            if selection == id { selection = sortedEvents.first?.id }
+        }
     }
 
     /// Gives a slot to one event and takes it away from whichever event had it.
