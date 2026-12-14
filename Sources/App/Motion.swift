@@ -41,8 +41,11 @@ struct Springy: ButtonStyle {
         var body: some View {
             configuration.label
                 .opacity(enabled ? 1 : disabled)
-                .scaleEffect(configuration.isPressed && !Motion.still ? scale : 1)
-                .animation(.snappy(duration: 0.16), value: configuration.isPressed)
+                // Only the give is animated here. What the click changes
+                // inside the label keeps its own timing.
+                .animation(Motion.still ? nil : .snappy(duration: 0.16)) {
+                    $0.scaleEffect(configuration.isPressed ? scale : 1)
+                }
         }
     }
 }
@@ -63,10 +66,12 @@ private struct Ground<S: Shape>: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content
-            .background(shape.fill(Color.primary.opacity(hovered.wrappedValue && enabled ? lift : rest)))
+        // Never lighter under the pointer than at rest, as for a button
+        // held down while its popover is up.
+        let fill = hovered.wrappedValue && enabled ? max(rest, lift) : rest
+        return content
+            .background(shape.fill(Color.primary.opacity(fill)).animation(Motion.hover, value: fill))
             .onHover { hovered.wrappedValue = $0 }
-            .animation(Motion.hover, value: hovered.wrappedValue)
     }
 }
 
@@ -95,9 +100,9 @@ struct Tilt: ViewModifier {
             .rotation3DEffect(
                 .degrees(lean.wrappedValue.width * Self.degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
             .onContinuousHover(coordinateSpace: .local) { phase in
-                guard !Motion.still else { return }
                 switch phase {
                 case .active(let point):
+                    guard !Motion.still else { return }
                     let towards = CGSize(
                         width: min(1, max(-1, point.x / size.width * 2 - 1)),
                         height: min(1, max(-1, point.y / size.height * 2 - 1)))
@@ -137,7 +142,8 @@ extension View {
     }
 }
 
-/// Tells its content whether the pointer is over it, and fades the difference in.
+/// Tells its content whether the pointer is over it. The content animates
+/// what it changes, with `Motion.hover`, so nothing else is caught up in it.
 struct Hovering<Content: View>: View {
     // Written without the @State attribute: its macro needs full Xcode to compile.
     private let hovered = State(initialValue: false)
@@ -148,6 +154,5 @@ struct Hovering<Content: View>: View {
     var body: some View {
         content(hovered.wrappedValue)
             .onHover { hovered.wrappedValue = $0 }
-            .animation(Motion.hover, value: hovered.wrappedValue)
     }
 }

@@ -15,10 +15,8 @@ struct ContentView: View {
                 if let id = model.selection, let binding = model.binding(for: id) {
                     Studio(event: binding)
                         .id(id)
-                        .transition(.opacity)
                 } else {
                     EmptyState()
-                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -168,7 +166,7 @@ struct Sidebar: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
                 // A new end date slides the row to its new place.
-                .animation(Motion.settle, value: model.sortedEvents.map(\.id))
+                .animation(Motion.settle, value: [upcoming.map(\.id), finished.map(\.id)])
             }
             // Arrow keys can move the selection past the visible rows.
             .onChange(of: model.selection) { _, id in
@@ -228,70 +226,71 @@ struct SidebarRow: View {
         let finished = event.isFinished(at: now)
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         Hovering { hovered in
-        HStack(spacing: 10) {
-            Image(systemName: event.symbol)
-                .font(.system(size: 13, weight: .bold))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(event.onSurface)
-                .frame(width: 30, height: 30)
-                .background(event.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .opacity(finished ? 0.55 : 1)
-                .animation(Motion.quick, value: event.symbol)
-                .animation(Motion.settle, value: event.colorHex)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(event.displayTitle)
-                    .font(Face.title(13))
-                    .lineLimit(1)
-                HStack(spacing: 3) {
-                    if let recurrence = event.recurrence {
-                        Image(systemName: "repeat")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .help("Repeats \(recurrence.phrase)")
-                    }
-                    Text(subtitle)
-                        .font(Face.text(10.5))
+            HStack(spacing: 10) {
+                Image(systemName: event.symbol)
+                    .font(.system(size: 13, weight: .bold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(event.onSurface)
+                    .frame(width: 30, height: 30)
+                    .background(event.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .opacity(finished ? 0.55 : 1)
+                    .animation(Motion.quick, value: event.symbol)
+                    .animation(Motion.settle, value: event.colorHex)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(event.displayTitle)
+                        .font(Face.title(13))
                         .lineLimit(1)
-                }
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.phrase)" } ?? subtitle)
-            }
-            Spacer(minLength: 6)
-            if Int(h.value) == nil {
-                // The end day itself: "Done", or "Today" for a repeating event.
-                Text(h.value)
-                    .font(Face.title(12))
-            } else if finished {
-                Text("\(h.value)d ago")
-                    .font(Face.text(11))
+                    HStack(spacing: 3) {
+                        if let recurrence = event.recurrence {
+                            Image(systemName: "repeat")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .help("Repeats \(recurrence.phrase)")
+                        }
+                        Text(subtitle)
+                            .font(Face.text(10.5))
+                            .lineLimit(1)
+                    }
                     .foregroundStyle(.secondary)
-            } else {
-                HStack(alignment: .center, spacing: 2) {
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.phrase)" } ?? subtitle)
+                }
+                Spacer(minLength: 6)
+                if Int(h.value) == nil {
+                    // The end day itself: "Done", or "Today" for a repeating event.
                     Text(h.value)
-                        .font(Face.numeral(25))
-                        .padding(.bottom, -6)
-                        .contentTransition(.numericText(value: Double(h.value) ?? 0))
-                        .animation(Motion.quick, value: h.value)
-                    Text(h.unit.hasPrefix("hour") ? "h" : "d")
+                        .font(Face.title(12))
+                } else if finished {
+                    Text("\(h.value)d ago")
                         .font(Face.text(11))
                         .foregroundStyle(.secondary)
-                        .padding(.top, 5)
+                } else {
+                    HStack(alignment: .center, spacing: 2) {
+                        Text(h.value)
+                            .font(Face.numeral(25))
+                            .padding(.bottom, -6)
+                            .contentTransition(.numericText(value: Double(h.value) ?? 0))
+                            .animation(Motion.quick, value: h.value)
+                        Text(h.unit.hasPrefix("hour") ? "h" : "d")
+                            .font(Face.text(11))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 5)
+                    }
                 }
             }
-        }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
-        .background {
-            if selected {
-                shape.fill(Color.primary.opacity(0.09))
-                    .matchedGeometryEffect(id: "selection", in: marker)
-            } else if hovered {
-                shape.fill(Color.primary.opacity(0.045))
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
+            .background {
+                if selected {
+                    shape.fill(Color.primary.opacity(0.09))
+                        .matchedGeometryEffect(id: "selection", in: marker)
+                }
             }
-        }
-        .contentShape(Rectangle())
+            .background(
+                shape.fill(Color.primary.opacity(hovered && !selected ? 0.045 : 0))
+                    .animation(Motion.hover, value: hovered))
+            .contentShape(Rectangle())
         }
     }
 
@@ -393,6 +392,7 @@ struct Studio: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(Color.red.opacity(hovered ? 0.12 : 0)))
                         .contentShape(Rectangle())
+                        .animation(Motion.hover, value: hovered)
                 }
             }
             .buttonStyle(Springy(scale: 0.9))
@@ -446,11 +446,12 @@ struct CardTile: View {
             }
     }
 
-    /// Everything a change of which is animated: the dates, style, colour and
-    /// icon, and the count. Not the name, which would blur while it is typed.
+    /// What animates on the card when it changes: the dates, style, colour
+    /// and icon, and the count. Not the name, which would blur while it is typed.
     private var look: [AnyHashable] {
         var unnamed = event
         unnamed.title = ""
+        unnamed.slot = nil
         return [unnamed, event.headline(at: now).value, event.progress(at: now)]
     }
 
@@ -601,9 +602,8 @@ struct DesktopDock: View {
                 Image(systemName: placed ? "checkmark.circle.fill" : "macwindow.badge.plus")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(placed ? Color.green : Color.secondary)
-                    // The tick lands with a bounce once the widget is out.
+                    // The tick takes the icon's place once the widget is out.
                     .contentTransition(.symbolEffect(.replace))
-                    .symbolEffect(.bounce, value: placed)
                     .accessibilityHidden(true)
                 Text(placed
                     ? "Showing in your “Slot \(slot)” widget"
@@ -974,7 +974,8 @@ struct DateButton: View {
                     .lineLimit(1)
                     .fixedSize()
                     // The parts of the date that changed roll over.
-                    .contentTransition(.numericText())
+                    // A later date rolls up, an earlier one down.
+                    .contentTransition(.numericText(value: date.timeIntervalSinceReferenceDate))
                     .animation(Motion.quick, value: date)
             }
             .padding(.horizontal, 10)
@@ -1021,13 +1022,14 @@ struct StylePicker: View {
                                     if selected {
                                         ring.strokeBorder(Color.primary, lineWidth: 2)
                                             .matchedGeometryEffect(id: "chosen", in: frame)
-                                    } else if hovered {
-                                        ring.strokeBorder(Color.primary.opacity(0.22), lineWidth: 2)
                                     }
                                 }
+                                .overlay(
+                                    ring.strokeBorder(Color.primary.opacity(hovered && !selected ? 0.22 : 0), lineWidth: 2)
+                                        .animation(Motion.hover, value: hovered))
                             Text(style.label)
                                 .font(selected ? Face.title(11.5) : Face.text(11.5))
-                                .foregroundStyle(selected || hovered ? Color.primary : Color.secondary)
+                                .foregroundStyle(selected ? Color.primary : Color.secondary)
                         }
                         .contentShape(Rectangle())
                     }
@@ -1123,7 +1125,7 @@ struct SwatchPicker: View {
                                 }
                             }
                             // Grows a little under the pointer, like a paint chip picked up.
-                            .scaleEffect(hovered && !Motion.still ? 1.14 : 1)
+                            .animation(Motion.still ? nil : Motion.hover) { $0.scaleEffect(hovered ? 1.14 : 1) }
                             .contentShape(Circle())
                     }
                 }

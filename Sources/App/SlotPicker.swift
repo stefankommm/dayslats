@@ -247,11 +247,12 @@ struct DockButton: View {
         func makeBody(configuration: Configuration) -> some View {
             let fill = configuration.isPressed ? 0.16 : held ? 0.13 : lifted ? 0.1 : 0.06
             return configuration.label
-                .background(Color.primary.opacity(fill))
+                .background(Color.primary.opacity(fill).animation(Motion.hover, value: fill))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
-                .scaleEffect(configuration.isPressed && !Motion.still ? 0.96 : 1)
-                .animation(Motion.hover, value: fill)
+                .animation(Motion.still ? nil : .snappy(duration: 0.16)) {
+                    $0.scaleEffect(configuration.isPressed ? 0.96 : 1)
+                }
         }
     }
 }

@@ -161,7 +161,7 @@ struct MonthCalendar: View {
                 .frame(width: Self.cell.width)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(Springy(scale: 0.9, disabled: 0.5))
+        .buttonStyle(Springy(scale: 0.9, disabled: 1))
         .opacity(allowed ? (inMonth ? 1 : 0.6) : 0.5)
         .disabled(!allowed)
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + (today ? ", today" : ""))

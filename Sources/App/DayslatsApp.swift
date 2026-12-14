@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @Published var pendingDelete: CountdownEvent.ID?
     /// Its name, kept so the dialog still reads right while it closes.
     private(set) var pendingDeleteTitle = ""
+    /// The event last deleted, kept so its studio still shows it while it fades out.
+    private var lastDeleted: CountdownEvent?
     /// Slots whose widget is out on the desktop or in Notification Centre.
     @Published var placedSlots: Set<Int> = []
     /// Bumped to hand keyboard focus back to the sidebar.
@@ -204,6 +206,7 @@ final class AppModel: ObservableObject {
     }
 
     func delete(_ id: CountdownEvent.ID) {
+        lastDeleted = events.first { $0.id == id }
         withAnimation(Motion.settle) {
             events.removeAll { $0.id == id }
             if selection == id { selection = sortedEvents.first?.id }
@@ -226,7 +229,10 @@ final class AppModel: ObservableObject {
     func binding(for id: CountdownEvent.ID) -> Binding<CountdownEvent>? {
         guard events.contains(where: { $0.id == id }) else { return nil }
         return Binding(
-            get: { (self.events.first { $0.id == id } ?? CountdownEvent()).resolved(at: self.now) },
+            get: {
+                let event = self.events.first { $0.id == id } ?? self.lastDeleted ?? CountdownEvent()
+                return event.resolved(at: self.now)
+            },
             set: { updated in
                 guard let index = self.events.firstIndex(where: { $0.id == id }) else { return }
                 self.events[index] = self.events[index].saving(updated, at: self.now)
