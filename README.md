@@ -12,39 +12,29 @@
 until a launch, a trip, a deadline or a birthday, in a window and in desktop
 widgets.
 
-![The Dayslats window](docs/window-light.png)
-
-<p align="center">
-  <img src="docs/widget-desktop.png" width="300" alt="A Dayslats widget on the desktop">
-  <br>
-  <em>A Dayslats widget on the desktop</em>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
+  <img src="docs/window-light.png" alt="The Dayslats window: a list of countdowns, and the selected one as its small and medium widget">
+</picture>
 
 ## Features
 
 - **Countdowns with progress.** Every event has a start and an end, so Dayslats
-  shows both the days left and how much of the wait is already behind you.
+  shows the days left and how much of the wait is already behind you.
 - **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
-  every week, month or year, or every so many days, so you add it once.
-- **Five card styles.** Slats, Grid, Fill, Dial and Numeral.
-- **Nine colours** named like paper stock, plus any custom colour.
-- **Desktop and Notification Centre widgets** in small and medium, and a
-  list of all events in medium and large.
-- **Light and dark mode.**
+  every week, month or year, or every so many days.
+- **Desktop and Notification Centre widgets**, small and medium, plus a list
+  of all events in medium and large.
+- **Five card styles and nine colours**, or any colour of your own.
 - **Private by design.** No account, no network access, no analytics. Events
   live in one JSON file on your Mac.
-- **No Xcode needed.** The whole app, widget extension included, builds with
-  the Command Line Tools and one shell script.
+- **No Xcode needed.** The app and its widget extension build with the Command
+  Line Tools and one shell script.
 
-## Screenshots
-
-| Light | Dark |
-| --- | --- |
-| ![Window, light mode](docs/window-light.png) | ![Window, dark mode](docs/window-dark.png) |
-| ![Card styles, light mode](docs/cards-light.png) | ![Card styles, dark mode](docs/cards-dark.png) |
-
-Each card is a solid field of the event's colour, with the number set in DIN
-Condensed and time drawn as slats.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/cards-dark.png">
+  <img src="docs/cards-light.png" alt="The five card styles: Slats, Grid, Fill, Dial and Numeral">
+</picture>
 
 ## Install
 
@@ -81,37 +71,29 @@ step needs `python3`.
 
 ## Using Dayslats
 
-Dayslats starts with one example event, New Year. Press **Set Up Widget** on it
-to try a widget straight away, change it, or delete it. For an event of your own:
+Dayslats starts with one example event, New Year. Change it, delete it, or add
+an event of your own:
 
-1. Press **New Event** (or ⌘N).
-2. Give it a name and an end date, then press **Add Event**. **Give it a
-   desktop widget** starts ticked for your first widget; leave it so.
-3. Pick a style, a colour and an icon. The small and medium widgets at the top
-   of the window redraw as you go, so what you see is what lands on the desktop.
-4. Dayslats has now assigned the event to a numbered slot and shows the three
-   steps that follow, with that number in them. For an event added without a
-   widget, press **Set Up Widget** to get there.
-5. Right-click the desktop, choose **Edit Widgets** and search for **Dayslats**.
-6. Drag the widget named for that slot, say **Slot 1**, onto the desktop. In
-   Dayslats, a green tick says the widget is showing your event.
+1. Press **New Event** (⌘N), give it a name and an end date, and press **Add
+   Event**. Leave **Give it a desktop widget** ticked.
+2. Pick a style, a colour and an icon. The small and medium widgets at the top
+   of the window redraw as you go.
+3. Dayslats has assigned the event to a numbered slot, say **Slot 1**, and
+   shows the three steps that put it on the desktop.
+4. Right-click the desktop, choose **Edit Widgets** and search for **Dayslats**.
+5. Drag the **Slot 1** widget onto the desktop. Back in Dayslats, a green tick
+   says the widget is showing your event.
 
-More on slots and the other widgets is under [Widgets](#widgets).
+<p align="center">
+  <img src="docs/widget-desktop.png" width="260" alt="A Dayslats widget on the desktop">
+</p>
 
 The widgets keep counting after you close the window; Dayslats does not need to
 stay open and puts nothing in the menu bar.
 
-Changes are saved as you make them, and every one of them can be undone with
-⌘Z and redone with ⇧⌘Z: an edit, a delete, a repeat, a widget given to another
-event. A name you type or a colour you drag is one step.
-
-The **Event** menu works on the selected event: Rename (or Return in the
-list), Duplicate (⌘D), Set Up Widget or Unassign from Widget, and Delete Event (⌘⌫).
-Right-click an event in the list to rename, duplicate or delete it. Tab reaches the style, colour
-and icon rows, where the arrow keys move the choice.
-
-Drag the sidebar's edge to make it wider or narrower. **View > Hide Sidebar**
-(⌃⌘S) puts it away and brings it back.
+Changes are saved as you make them, and each one can be undone with ⌘Z. The
+**Event** menu, and a right-click in the list, rename, duplicate (⌘D) and
+delete (⌘⌫) the selected event.
 
 ### When a countdown ends
 
@@ -121,15 +103,14 @@ sidebar until you delete it.
 
 For something that comes round again, set **Repeat** to Weekly, Monthly or
 Yearly, when you add the event or later. **Custom** takes any other rhythm:
-every 10 days, every 2 weeks, every 3 months. The shortest is every 2 days: a
-countdown that starts over daily would have nothing to count. A repeating countdown reads **Today**
-on its end date and starts over at midnight: the next round runs from the old
-end date to the same day one repeat on. The line under the choices
-names both dates.
+every 10 days, every 2 weeks, every 3 months. The shortest is every 2 days. A repeating
+countdown reads **Today** on its end date and starts over at midnight: the next
+round runs from the old end date to the same day one repeat on.
 
-| Light | Dark |
-| --- | --- |
-| ![A monthly countdown, light mode](docs/repeat-light.png) | ![A monthly countdown, dark mode](docs/repeat-dark.png) |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/repeat-dark.png">
+  <img src="docs/repeat-light.png" alt="A countdown set to repeat monthly">
+</picture>
 
 Rounds are counted from the dates you gave, so rent due on the 31st falls on
 28 February and on 31 March again. Widgets roll over too, with the app closed.
@@ -138,25 +119,12 @@ that is running now.
 
 ### Widgets
 
-<img src="docs/widget-desktop.png" width="240" alt="The Slats widget on the desktop">
+![The three steps Dayslats shows for placing a widget](docs/widget-setup.png)
 
-![Setting up a widget in Dayslats](docs/widget-setup.png)
-
-1. Select an event and press **Set Up Widget** (or tick **Give it a desktop
-   widget** when you add the event; it starts ticked for your first widget). Dayslats gives it the first free
-   slot and shows the next steps right there, until the widget is placed.
-2. Right-click the desktop and choose **Edit Widgets**.
-3. Search for **Dayslats**.
-4. Drag the widget for that slot to the desktop or into Notification Centre.
-   **Next up** can look the same while your event is the soonest; it moves on
-   to another event later, and the slot widget does not.
-
-#### If Dayslats is missing from the widget gallery
-
-Close the widget gallery and open it again: macOS can take a moment to list a
-newly installed app, and lists it only once the app has been opened. If it is
-still missing with the downloaded build, build from source instead; that signs
-the app for your own Mac.
+Select an event and press **Set Up Widget**, or tick **Give it a desktop
+widget** when you add it. Dayslats assigns it to the first free slot and shows
+the steps above until the widget is placed. Drag the widget for that slot to
+the desktop or into Notification Centre.
 
 | Widget | Shows |
 | --- | --- |
@@ -164,29 +132,28 @@ the app for your own Mac.
 | Next up | Changes by itself: whichever event ends soonest, of those still counting down |
 | All events | A list of your countdowns, soonest first, and how many more there are |
 
-**Widgets**, at the foot of the sidebar, opens a list of all four slots: which
-event each one holds, and whether its widget has been placed yet. A green tick
-means the widget is out and showing the event. Click a slot to go to its
-event, or an empty slot to put the selected event there. The list stays folded
-away until you use a slot; click its heading to open or close it. In the list
-of events, the number on an event's icon is its slot, green once its widget is
-showing.
+**Widgets**, at the foot of the sidebar, lists all four slots: which event each
+one holds, and whether its widget has been placed yet. A green tick means the
+widget is out and showing the event. Click a slot to go to its event, or an
+empty slot to put the selected event there.
 
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
-To show an event in a different slot widget, use **Change Slot**; **Unassign** takes
-it off its widget. The **Next up** and **All events** widgets fill themselves
-in and need no setup.
-
-Click a widget to open Dayslats on the event it shows; in **All events**, click
-a row.
-
-Right-click a placed widget to switch between small and medium. Medium adds the
-day the event ends and how much of the wait is gone.
+To show an event in a different slot widget, use **Change Slot**; **Unassign**
+takes it off its widget. **Next up** and **All events** fill themselves in and
+need no setup. Click a widget to open Dayslats on the event it shows, and
+right-click a placed widget to switch between small and medium.
 
 If widgets stop updating or come up blank after you replace the app with a
 newer copy, open Dayslats once: it restarts its widgets on the first launch of
 a new copy.
+
+#### If Dayslats is missing from the widget gallery
+
+Close the widget gallery and open it again: macOS can take a moment to list a
+newly installed app, and lists it only once the app has been opened. If it is
+still missing with the downloaded build, build from source instead; that signs
+the app for your own Mac.
 
 ### Settings
 
@@ -216,7 +183,8 @@ Sources/Shared   event model, JSON store and the card views (app and widget)
 Sources/App      the window, the event studio and the Settings window
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
-scripts          make-icon.swift draws the app icon, render-cards.swift the card sheet
+scripts          make-icon.swift draws the app icon, render-cards.swift the card styles
+                 frame-shot.swift frames a window picture for this page
                  render-dmg-background.swift and dmg-settings.py lay out the disk image
                  render-social-preview.swift draws the banner above
 build.sh         compiles, assembles the .app bundle and signs it
@@ -228,18 +196,13 @@ file cannot be read, Dayslats says so, shows you where it is and keeps a copy
 next to it before anything is saved over it. While changes cannot be saved, a
 strip along the foot of the window says so.
 
-For development, `Dayslats --snapshot out.png [--dark]` opens the window with demo
-events, writes a picture of it and quits without touching your saved events.
-`Dayslats --demo` opens the same demo events and stays open; add `--select=N`
-to select the Nth event, `--new` to show the New Event sheet, `--calendar` to
-open the end date's calendar, `--placed` to act as if the Slot 1 widget were
-already on the desktop (`--placed=1,3` for the widgets of other slots),
-`--problem` to show the unreadable-file alert or `--focus` to draw the list as
-holding the keyboard. `--settings` and `--about` picture the Settings window
-and the About panel instead. Set `DAYSLATS_EVENTS` to a path to run the app on
-an events file other than the real one.
-The window screenshots above are made this way; the card sheets come from
-`scripts/render-cards.swift`.
+For development, `Dayslats --demo` opens the window on demo events without
+touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
+picture of it and quits. The flags that pick what is shown are listed in the
+`Snapshot` comment in `Sources/App/DayslatsApp.swift`. The window pictures above
+are made this way and framed with `scripts/frame-shot.swift`; the card styles
+come from `scripts/render-cards.swift`. Set `DAYSLATS_EVENTS` to a path to run
+the app on an events file other than the real one.
 
 Every push is built on GitHub Actions, and pushing a `v*` tag publishes a
 release with `Dayslats.dmg` attached.

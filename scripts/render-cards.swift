@@ -1,4 +1,4 @@
-// Draws the card styles sheet used in the README.
+// Draws the five card styles in a row, for the README.
 // Build and run from the repository root:
 //   swiftc -parse-as-library Sources/Shared/*.swift scripts/render-cards.swift -o build/render-cards
 //   build/render-cards docs/cards-light.png
@@ -6,34 +6,58 @@
 import AppKit
 import SwiftUI
 
+/// The five styles side by side, each on a widget as the desktop shows it from
+/// macOS 26: lit from above, with the top and bottom edges catching the light.
+/// The ground is clear, so the sheet sits on a light page or a dark one; only
+/// the names under the cards change colour.
 struct Sheet: View {
     let events: [CountdownEvent]
     let now: Date
     let dark: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        HStack(alignment: .top, spacing: 18) {
             ForEach(events) { event in
-                HStack(spacing: 16) {
-                    card(event, wide: false).frame(width: 170, height: 170)
-                    card(event, wide: true).frame(width: 364, height: 170)
+                VStack(spacing: 10) {
+                    card(event)
+                    Text(event.style.label)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(dark ? Color.white.opacity(0.72) : Color.black.opacity(0.62))
                 }
             }
-            VStack(spacing: 6) {
-                ForEach(events) { EventStrip(event: $0, now: now) }
-            }
-            .frame(width: 364)
-            .padding(.top, 12)
         }
-        .padding(28)
-        .background(dark ? Color(hex: "#1E1E20") : Color(hex: "#F2F2F4"))
+        .padding(20)
     }
 
-    private func card(_ event: CountdownEvent, wide: Bool) -> some View {
-        EventCard(event: event, now: now, wide: wide)
+    private func card(_ event: CountdownEvent) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 27, style: .continuous)
+        return EventCard(event: event, now: now, wide: false)
             .padding(16)
+            .frame(width: 164, height: 164)
             .background(EventSurface(event: event, now: now))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(0.16), location: 0),
+                        .init(color: .white.opacity(0.10), location: 0.5),
+                        .init(color: .white.opacity(0.05), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+            }
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(0.42), location: 0),
+                            .init(color: .white.opacity(0.06), location: 0.07),
+                            .init(color: .white.opacity(0), location: 0.5),
+                            .init(color: .white.opacity(0.06), location: 0.93),
+                            .init(color: .white.opacity(0.34), location: 1),
+                        ], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1.5
+                ).blendMode(.plusLighter)
+            }
+            .shadow(color: .black.opacity(0.18), radius: 9, y: 5)
     }
 }
 
