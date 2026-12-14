@@ -33,21 +33,35 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
 
     init() {
-        var loaded = Snapshot.isDemo ? Snapshot.demoEvents : EventStore.load()
-        if !Snapshot.isDemo, loaded.isEmpty, !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
-            loaded = [EventStore.sample]
-            EventStore.save(loaded)
+        var loaded = Snapshot.demoEvents
+        if !Snapshot.isDemo {
+            if !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
+                loaded = [EventStore.sample]
+                // A widget placed before the first launch waits to be told there is an event.
+                if EventStore.save(loaded) { WidgetCenter.shared.reloadAllTimelines() }
+            } else {
+                do {
+                    loaded = try EventStore.read()
+                } catch {
+                    // The next save would write over a file that may still be mended.
+                    EventStore.keepUnreadableFile()
+                    loaded = []
+                }
+            }
         }
         events = loaded
         let sorted = EventStore.sorted(loaded, at: Date())
         selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil } ?? sorted.first)?.id
         newEventWaitingForWindow = Snapshot.opensNew
-        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
         let center = NotificationCenter.default
         center.addObserver(
+            forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.syncClock() }
+        center.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.saveNow() }
+        center.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.saveNow() }
         // Coming back to the app, say after dragging a widget out or after sleep.
         center.addObserver(
@@ -60,6 +74,26 @@ final class AppModel: ObservableObject {
     private func refresh() {
         now = Date()
         refreshPlacements()
+    }
+
+    /// Runs the minute clock only while the window can be seen. Closed,
+    /// minimised, hidden or covered by other windows, there is nothing to
+    /// redraw, and the app sleeps until it is looked at again.
+    private func syncClock() {
+        let onShow = mainWindowIsOpen && NSApplication.shared.occlusionState.contains(.visible)
+        if onShow, timer == nil {
+            refresh()
+            // Only the time: which widgets are placed is asked on coming into
+            // view and on coming back to the app, not every minute.
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.now = Date() }
+            // Lets macOS fire it together with other timers instead of waking for this one.
+            timer.tolerance = 5
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        } else if !onShow, timer != nil {
+            timer?.invalidate()
+            timer = nil
+        }
     }
 
     /// Asks WidgetKit which slot widgets the user has placed.
@@ -82,12 +116,16 @@ final class AppModel: ObservableObject {
     /// The window is up. A sheet has nothing to attach to before that.
     func windowAppeared() {
         mainWindowIsOpen = true
+        syncClock()
         guard newEventWaitingForWindow else { return }
         newEventWaitingForWindow = false
         DispatchQueue.main.async { [weak self] in self?.beginDraft() }
     }
 
-    func windowClosed() { mainWindowIsOpen = false }
+    func windowClosed() {
+        mainWindowIsOpen = false
+        syncClock()
+    }
 
     /// True from the window appearing until it is closed. Minimising it or
     /// hiding the app leaves it open: bringing it back does not make it
@@ -95,20 +133,23 @@ final class AppModel: ObservableObject {
     private var mainWindowIsOpen = false
 
     /// Typing a name or dragging in the colour picker changes the events many
-    /// times a second, so writes to disk and widget reloads wait for a pause.
+    /// times a second, so writes to disk and widget reloads wait for a pause:
+    /// long enough that a name typed with ordinary pauses is one reload, not
+    /// one per word. Leaving the app saves at once, so a widget on the desktop
+    /// is never behind when it is looked at.
     private func scheduleSave() {
         pendingSave?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveNow() }
         pendingSave = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
     private func saveNow() {
         guard pendingSave != nil else { return }
         pendingSave?.cancel()
         pendingSave = nil
-        EventStore.save(events)
-        WidgetCenter.shared.reloadAllTimelines()
+        // After a failed write the widgets would only read the old file again.
+        if EventStore.save(events) { WidgetCenter.shared.reloadAllTimelines() }
     }
 
     func requestDelete(_ id: CountdownEvent.ID) {

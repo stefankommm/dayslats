@@ -69,6 +69,27 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     }
 }
 
+extension CountdownEvent {
+    /// Reads the fields that are there and keeps the default for the rest, so
+    /// a file written by an older or a newer Dayslats still loads. Written in
+    /// an extension, which leaves the plain `CountdownEvent()` in place.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? id
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? title
+        symbol = try c.decodeIfPresent(String.self, forKey: .symbol) ?? symbol
+        start = try c.decodeIfPresent(Date.self, forKey: .start) ?? start
+        end = try c.decodeIfPresent(Date.self, forKey: .end) ?? end
+        // A style this version does not know is drawn as the default one.
+        style = (try? c.decodeIfPresent(CardStyle.self, forKey: .style)) ?? style
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? colorHex
+        // A slot no widget stands for counts as none.
+        slot = try c.decodeIfPresent(Int.self, forKey: .slot)
+            .flatMap { (1...Self.slotCount).contains($0) ? $0 : nil }
+    }
+}
+
 enum EventStore {
     /// The user's real home folder. Inside the sandboxed widget, the usual
     /// home-directory APIs point at the widget's container instead.
@@ -83,21 +104,36 @@ enum EventStore {
         realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
     }
 
-    static func load() -> [CountdownEvent] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+    /// The saved events, or none when there is no file or it cannot be read.
+    static func load() -> [CountdownEvent] { (try? read()) ?? [] }
+
+    /// The saved events, or none when there is no file yet. Throws when there
+    /// is a file that cannot be read as events.
+    static func read() throws -> [CountdownEvent] {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([CountdownEvent].self, from: data)) ?? []
+        return try decoder.decode([CountdownEvent].self, from: Data(contentsOf: fileURL))
     }
 
-    static func save(_ events: [CountdownEvent]) {
+    /// Copies a file that could not be read next to itself, before the next
+    /// save writes over it.
+    static func keepUnreadableFile() {
+        let copy = fileURL.deletingLastPathComponent().appendingPathComponent("events-unreadable.json")
+        try? FileManager.default.removeItem(at: copy)
+        try? FileManager.default.copyItem(at: fileURL, to: copy)
+    }
+
+    /// False when the file could not be written.
+    @discardableResult
+    static func save(_ events: [CountdownEvent]) -> Bool {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(events) else { return }
+        guard let data = try? encoder.encode(events) else { return false }
         try? FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: fileURL, options: .atomic)
+        return (try? data.write(to: fileURL, options: .atomic)) != nil
     }
 
     /// Events still to come first (soonest on top), then finished ones.
