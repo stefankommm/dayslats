@@ -5,8 +5,13 @@ struct DayslatsEntry: TimelineEntry {
     let date: Date
     /// The events as they stand at `date`, repeating ones on their current round.
     let events: [CountdownEvent]
+    /// The events file is there and could not be read: the widget says so,
+    /// not that its slot is empty, which would send someone to assign again.
+    var unreadable = false
+    static let unreadableHint = "Dayslats cannot read your events.\nOpen Dayslats to see why."
 
-    init(date: Date, events: [CountdownEvent]) {
+    init(date: Date, events: [CountdownEvent], unreadable: Bool = false) {
+        self.unreadable = unreadable
         self.date = date
         self.events = events.map { $0.resolved(at: date) }
     }
@@ -33,7 +38,8 @@ struct DayslatsProvider: TimelineProvider {
             events = try EventStore.read() ?? []
         } catch {
             completion(Timeline(
-                entries: [DayslatsEntry(date: now, events: [])], policy: .after(now.addingTimeInterval(3600))))
+                entries: [DayslatsEntry(date: now, events: [], unreadable: true)],
+                policy: .after(now.addingTimeInterval(3600))))
             return
         }
         // Nothing to count: one entry, and no more work until the app saves
@@ -112,7 +118,7 @@ struct ListView: View {
         let events = Array(all.prefix(limit))
         Group {
             if events.isEmpty {
-                EmptyHint(text: "Add an event in Dayslats.")
+                EmptyHint(text: entry.unreadable ? DayslatsEntry.unreadableHint : "Add an event in Dayslats.")
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(events) { event in
@@ -155,7 +161,9 @@ private func slotConfiguration(_ slot: Int) -> some WidgetConfiguration {
         SingleEventView(
             event: entry.events.first { $0.slot == slot },
             date: entry.date,
-            hint: "Slot \(slot) is empty.\nIn Dayslats, assign an event to Slot \(slot).")
+            hint: entry.unreadable
+                ? DayslatsEntry.unreadableHint
+                : "Slot \(slot) is empty.\nIn Dayslats, assign an event to Slot \(slot).")
     }
     // Plain strings on purpose: WidgetKit crashes on interpolated (formatted) text here.
     .configurationDisplayName(String("Slot \(slot)"))
@@ -174,7 +182,7 @@ struct NextUpWidget: Widget {
             SingleEventView(
                 event: EventStore.nextUp(entry.events, at: entry.date),
                 date: entry.date,
-                hint: "Nothing coming up.\nAdd an event in Dayslats.")
+                hint: entry.unreadable ? DayslatsEntry.unreadableHint : "Nothing coming up.\nAdd an event in Dayslats.")
         }
         .configurationDisplayName("Next up")
         .description("Changes by itself: always the event that ends soonest. For one fixed event, use a slot widget.")

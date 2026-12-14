@@ -82,12 +82,13 @@ step needs `python3`.
 ## Using Dayslats
 
 1. Open Dayslats and press **New Event** (or ⌘N).
-2. Give it a name and an end date, then press **Add Event**.
+2. Give it a name and an end date, then press **Add Event**. **Give it a
+   desktop widget** starts ticked for your first widget; leave it so.
 3. Pick a style, a colour and an icon. The small and medium widgets at the top
    of the window redraw as you go, so what you see is what lands on the desktop.
-4. Leave **Give it a desktop widget** ticked when you add an event, or press
-   **Set Up Widget** afterwards. Either way Dayslats assigns the event to a
-   numbered slot and shows the three steps that follow, with that number in them.
+4. Dayslats has now assigned the event to a numbered slot and shows the three
+   steps that follow, with that number in them. For an event added without a
+   widget, press **Set Up Widget** to get there.
 5. Right-click the desktop, choose **Edit Widgets** and search for **Dayslats**.
 6. Drag the widget named for that slot, say **Slot 1**, onto the desktop. In
    Dayslats, a green tick says the widget is showing your event.
@@ -145,6 +146,13 @@ that is running now.
 3. Search for **Dayslats**.
 4. Drag the widget for that slot to the desktop or into Notification Centre.
 
+#### If Dayslats is missing from the widget gallery
+
+Close the widget gallery and open it again: macOS can take a moment to list a
+newly installed app, and lists it only once the app has been opened. If it is
+still missing with the downloaded build, build from source instead; that signs
+the app for your own Mac.
+
 | Widget | Shows |
 | --- | --- |
 | Slot 1 to Slot 4 | Always the event you assign to that slot in the app |
@@ -171,10 +179,6 @@ a row.
 Right-click a placed widget to switch between small and medium. Medium adds the
 day the event ends and how much of the wait is gone.
 
-If Dayslats is missing from the widget gallery, open the app once and look
-again. With the downloaded build, if it still does not show up, build from
-source instead; that signs the app for your own Mac.
-
 If widgets stop updating or come up blank after you replace the app with a
 newer copy, open Dayslats once: it restarts its widgets on the first launch of
 a new copy.
@@ -185,6 +189,14 @@ a new copy.
 light or dark window whatever your Mac is set to, the style a new event starts
 in, and where the events file is. **About Dayslats** has the version and the
 credits.
+
+### If Dayslats could not read your events
+
+Nothing is thrown away. Dayslats keeps the file it could not read as
+`events-unreadable-…json` beside `events.json` (**Show in Finder** takes you
+there) and starts with an empty list. If a newer Dayslats wrote the file,
+update Dayslats first. To put the events back, quit Dayslats, move the current
+`events.json` aside and rename the copy to `events.json`.
 
 ## How it works
 

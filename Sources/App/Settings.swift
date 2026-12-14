@@ -118,7 +118,7 @@ struct SettingsView: View {
         HStack(alignment: .top, spacing: 0) {
             Text(label)
                 .font(Face.text(12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .frame(width: Self.labelWidth, alignment: .leading)
                 .padding(.top, labelInset)
             VStack(alignment: .leading, spacing: 8, content: content)
@@ -128,7 +128,7 @@ struct SettingsView: View {
     private func caption(_ text: String) -> some View {
         Text(text)
             .font(Face.text(11.5))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
             .fixedSize(horizontal: false, vertical: true)
     }
 

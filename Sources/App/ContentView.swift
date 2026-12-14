@@ -60,6 +60,10 @@ struct ContentView: View {
                 Button("Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([copy ?? EventStore.fileURL])
                 }
+                // The way back is a few steps in Finder: too long for an alert.
+                if copy != nil {
+                    Button("How to Restore Them") { NSWorkspace.shared.open(EventCommands.restoreHelp) }
+                }
             }
             Button("OK", role: .cancel) {}
         } message: { problem in
@@ -94,7 +98,7 @@ struct ContentView: View {
     private func problemMessage(_ problem: AppModel.StoreProblem) -> String {
         switch problem {
         case .unreadable(.some):
-            return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty. Nothing was thrown away: a copy was kept next to it, and Show in Finder takes you there. If a newer Dayslats wrote the file, update Dayslats. Should your events still be missing then, quit Dayslats and put the copy in place of “events.json”.")
+            return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty.\n\nNothing was thrown away: a copy was kept next to it. Show in Finder takes you there.")
         case .unreadable(nil):
             return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty. It could not be copied either, so the file is left as it is and nothing you change now will be saved.")
         case .notSaved(let reason):
@@ -887,7 +891,7 @@ struct DesktopDock: View {
         guard let free = model.firstFreeSlot else {
             return "All four slots have an event. Choose one to give to this event instead."
         }
-        return "Gives it a widget of its own: **Slot \(free)**, one of four. You get the steps to place it next."
+        return "It gets **Slot \(free)**, one of four numbered widgets. Next, you add the Slot \(free) widget from the macOS widget gallery."
     }
 
     private func pinned(_ slot: Int) -> some View {
@@ -971,9 +975,15 @@ struct DesktopDock: View {
     }
 
     private var placedHint: LocalizedStringKey {
-        model.placedSlots.isEmpty
+        // A placed widget with no event takes this one and costs nothing;
+        // one that is showing another event would have to give it up.
+        let spare = model.placedSlots.sorted().first { model.occupant(of: $0) == nil }
+        if let spare {
+            return "Once the widget is placed, a green tick shows here. Or use **Change Slot**: your Slot \(spare) widget is placed and empty."
+        }
+        return model.placedSlots.isEmpty
             ? "Once the widget is placed, a green tick shows here."
-            : "Once the widget is placed, a green tick shows here. Or use **Change Slot** to show it in a widget you have already placed."
+            : "Once the widget is placed, a green tick shows here. Or use **Change Slot** to take over a widget you have already placed."
     }
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
@@ -1727,7 +1737,7 @@ struct NewEventSheet: View {
                             ? "No widget of its own for now. You can set one up later."
                             : model.placedSlots.contains(slot)
                                 ? "Your Slot \(slot) widget is empty and will show it straight away."
-                                : "Gives it a widget of its own: Slot \(slot), one of four. You get the steps to place it next.")
+                                : "It gets Slot \(slot), one of four numbered widgets. Next, you add the Slot \(slot) widget from the macOS widget gallery.")
                             .font(Face.text(11.5))
                             .foregroundStyle(Color.quiet)
                     }

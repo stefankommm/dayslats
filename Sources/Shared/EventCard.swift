@@ -91,6 +91,14 @@ extension CountdownEvent {
     /// Type and mark colour that reads on the surface.
     var onSurface: Color { surfaceIsLight ? Stock.ink : .white }
 
+    /// The progress as a percentage says it: a year-long countdown with a
+    /// day to go is 99.7 % gone, and rounded that read "100 %" beside "1 day
+    /// left". It stops at 99 % until the countdown is over.
+    func shownProgress(at now: Date) -> Double {
+        let progress = progress(at: now)
+        return progress < 1 ? min(progress, 0.99) : 1
+    }
+
     /// The event as one spoken sentence: "Rent, 18 days left, 42 percent
     /// gone, repeats monthly". "Gone" as the cards say it: "done" is the
     /// word for an event on its end day.
@@ -98,7 +106,7 @@ extension CountdownEvent {
         let h = headline(at: now)
         var parts = [displayTitle, h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"]
         if !isOver(at: now) {
-            parts.append(String(localized: "\(Int((progress(at: now) * 100).rounded())) percent gone"))
+            parts.append(String(localized: "\(Int((shownProgress(at: now) * 100).rounded())) percent gone"))
         }
         if let recurrence { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
         return parts.joined(separator: ", ")
@@ -252,7 +260,7 @@ struct EventCard: View {
     }
 
     /// Written the way the reader's region writes it: "42%", or "42 %".
-    private var percentText: String { progress.formatted(.percent.precision(.fractionLength(0))) }
+    private var percentText: String { event.shownProgress(at: now).formatted(.percent.precision(.fractionLength(0))) }
 
     /// What the wide card has room for and the small one does not: the day
     /// the event ends and how far along it is.

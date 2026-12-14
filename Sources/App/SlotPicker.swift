@@ -141,7 +141,9 @@ struct SlotPicker: View {
     private func caption(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
         if current { return String(localized: "This event is here now") }
         if let occupant { return String(localized: "Replaces \(occupant.displayTitle)") }
-        return String(localized: "Empty")
+        // The one choice that shows the event at once and takes nothing away.
+        return model.placedSlots.contains(slot)
+            ? String(localized: "Empty · shows it straight away") : String(localized: "Empty")
     }
 
     /// "Slot 1 · Showing": the widget's side of it beside the number, in

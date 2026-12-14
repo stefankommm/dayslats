@@ -213,7 +213,7 @@ private struct ShelfRow: View {
             }
             return placed
                 ? String(localized: "Show \(candidate.displayTitle) in your Slot \(slot) widget")
-                : String(localized: "Assign \(candidate.displayTitle) to Slot \(slot). You get the steps to place it next.")
+                : String(localized: "Assign \(candidate.displayTitle) to Slot \(slot). The steps to place its widget come next.")
         }
         return placed
             ? String(localized: "Your Slot \(slot) widget is placed but empty. Select an event to show it here.")

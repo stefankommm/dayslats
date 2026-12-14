@@ -541,9 +541,12 @@ struct EventCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     static let help = URL(string: "https://github.com/stefankommm/dayslats#using-dayslats")!
+    /// What to do with the copy kept of an events file that could not be read.
+    static let restoreHelp = URL(
+        string: "https://github.com/stefankommm/dayslats#if-dayslats-could-not-read-your-events")!
     /// Where the steps to place a widget are, and what to do when the widget
     /// gallery has no Dayslats in it.
-    static let widgetsHelp = URL(string: "https://github.com/stefankommm/dayslats#widgets")!
+    static let widgetsHelp = URL(string: "https://github.com/stefankommm/dayslats#if-dayslats-is-missing-from-the-widget-gallery")!
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
