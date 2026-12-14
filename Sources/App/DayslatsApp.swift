@@ -29,24 +29,30 @@ final class AppModel: ObservableObject {
 
     private var lastDraft = CountdownEvent()
     private var pendingSave: DispatchWorkItem?
+    /// True from a change until it is on disk. A failed write leaves it set,
+    /// so leaving or quitting the app tries again.
+    private var unsaved = false
+    /// False while the events file is one that could not be read and could
+    /// not be copied aside: writing would destroy the only copy.
+    private var canSave = true
 
     private var timer: Timer?
 
     init() {
-        var loaded = Snapshot.demoEvents
-        if !Snapshot.isDemo {
-            if !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
-                loaded = [EventStore.sample]
-                // A widget placed before the first launch waits to be told there is an event.
-                if EventStore.save(loaded) { WidgetCenter.shared.reloadAllTimelines() }
-            } else {
-                do {
-                    loaded = try EventStore.read()
-                } catch {
-                    // The next save would write over a file that may still be mended.
-                    EventStore.keepUnreadableFile()
-                    loaded = []
-                }
+        let loaded: [CountdownEvent]
+        if Snapshot.isDemo {
+            loaded = Snapshot.demoEvents
+        } else if !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
+            loaded = [EventStore.sample]
+            unsaved = true
+        } else {
+            do {
+                loaded = try EventStore.read()
+            } catch {
+                // A save would write over a file that may still be mended:
+                // only once a copy of it is safely next to it.
+                canSave = EventStore.keepUnreadableFile()
+                loaded = []
             }
         }
         events = loaded
@@ -69,6 +75,13 @@ final class AppModel: ObservableObject {
         ) { [weak self] _ in self?.refresh() }
         refreshPlacements()
         Snapshot.scheduleIfRequested()
+        if unsaved {
+            // The first launch's sample event.
+            saveNow()
+        } else if !Snapshot.isDemo, !loaded.isEmpty {
+            // A widget that last found no events is not asking again by itself.
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     private func refresh() {
@@ -138,6 +151,7 @@ final class AppModel: ObservableObject {
     /// one per word. Leaving the app saves at once, so a widget on the desktop
     /// is never behind when it is looked at.
     private func scheduleSave() {
+        unsaved = true
         pendingSave?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveNow() }
         pendingSave = work
@@ -145,11 +159,11 @@ final class AppModel: ObservableObject {
     }
 
     private func saveNow() {
-        guard pendingSave != nil else { return }
         pendingSave?.cancel()
         pendingSave = nil
-        // After a failed write the widgets would only read the old file again.
-        if EventStore.save(events) { WidgetCenter.shared.reloadAllTimelines() }
+        guard unsaved, canSave, EventStore.save(events) else { return }
+        unsaved = false
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func requestDelete(_ id: CountdownEvent.ID) {

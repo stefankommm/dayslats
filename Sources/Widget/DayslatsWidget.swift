@@ -20,8 +20,13 @@ struct DayslatsProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<DayslatsEntry>) -> Void) {
-        let events = EventStore.load()
         let now = Date()
+        // A file that cannot be read may be readable later: look again in an hour.
+        guard let events = try? EventStore.read() else {
+            completion(Timeline(
+                entries: [DayslatsEntry(date: now, events: [])], policy: .after(now.addingTimeInterval(3600))))
+            return
+        }
         // Nothing to count: one entry, and no more work until the app saves
         // an event and reloads the widgets.
         guard !events.isEmpty else {
@@ -34,14 +39,12 @@ struct DayslatsProvider: TimelineProvider {
         let nextHour = cal.nextDate(
             after: now, matching: DateComponents(minute: 0, second: 0),
             matchingPolicy: .nextTime) ?? now.addingTimeInterval(3600)
-        var dates = (0..<24).map { nextHour.addingTimeInterval(Double($0) * 3600) }
+        let last = nextHour.addingTimeInterval(23 * 3600)
+        var dates = Set((0..<24).map { nextHour.addingTimeInterval(Double($0) * 3600) })
         // And one the moment an event ends, where that is not on the hour, so
         // it reads "Done" and Next up moves on without waiting for the hour.
-        if let last = dates.last {
-            dates += events.map(\.end).filter { $0 > now && $0 < last && !dates.contains($0) }
-            dates.sort()
-        }
-        let entries = ([now] + dates).map { DayslatsEntry(date: $0, events: events) }
+        dates.formUnion(events.map(\.end).filter { $0 > now && $0 < last })
+        let entries = ([now] + dates.sorted()).map { DayslatsEntry(date: $0, events: events) }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
 }

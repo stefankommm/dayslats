@@ -5,6 +5,12 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// A style this version does not know, saved by a newer one, is drawn as
+    /// Slats. Otherwise that one event would make the whole file unreadable.
+    init(from decoder: Decoder) throws {
+        self = CardStyle(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .bar
+    }
+
     var label: String {
         switch self {
         case .bar: return "Slats"
@@ -16,6 +22,9 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Saved as JSON. A field added later has to be optional, as `slot` is: the
+/// events file of someone updating does not have it yet, and a file missing a
+/// field that is not optional cannot be read.
 struct CountdownEvent: Codable, Identifiable, Hashable {
     static let slotCount = 4
 
@@ -69,40 +78,18 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     }
 }
 
-extension CountdownEvent {
-    /// Reads the fields that are there and keeps the default for the rest, so
-    /// a file written by an older or a newer Dayslats still loads. Written in
-    /// an extension, which leaves the plain `CountdownEvent()` in place.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init()
-        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? id
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? title
-        symbol = try c.decodeIfPresent(String.self, forKey: .symbol) ?? symbol
-        start = try c.decodeIfPresent(Date.self, forKey: .start) ?? start
-        end = try c.decodeIfPresent(Date.self, forKey: .end) ?? end
-        // A style this version does not know is drawn as the default one.
-        style = (try? c.decodeIfPresent(CardStyle.self, forKey: .style)) ?? style
-        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? colorHex
-        // A slot no widget stands for counts as none.
-        slot = try c.decodeIfPresent(Int.self, forKey: .slot)
-            .flatMap { (1...Self.slotCount).contains($0) ? $0 : nil }
-    }
-}
-
 enum EventStore {
     /// The user's real home folder. Inside the sandboxed widget, the usual
-    /// home-directory APIs point at the widget's container instead.
-    static var realHome: URL {
+    /// home-directory APIs point at the widget's container instead. Looked up
+    /// once: `getpwuid` is not safe to call from several widgets at a time.
+    static let realHome: URL = {
         if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
             return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
         }
         return FileManager.default.homeDirectoryForCurrentUser
-    }
+    }()
 
-    static var fileURL: URL {
-        realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
-    }
+    static let fileURL = realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
 
     /// The saved events, or none when there is no file or it cannot be read.
     static func load() -> [CountdownEvent] { (try? read()) ?? [] }
@@ -110,18 +97,25 @@ enum EventStore {
     /// The saved events, or none when there is no file yet. Throws when there
     /// is a file that cannot be read as events.
     static func read() throws -> [CountdownEvent] {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode([CountdownEvent].self, from: Data(contentsOf: fileURL))
+        return try decoder.decode([CountdownEvent].self, from: data)
     }
 
-    /// Copies a file that could not be read next to itself, before the next
-    /// save writes over it.
-    static func keepUnreadableFile() {
-        let copy = fileURL.deletingLastPathComponent().appendingPathComponent("events-unreadable.json")
-        try? FileManager.default.removeItem(at: copy)
-        try? FileManager.default.copyItem(at: fileURL, to: copy)
+    /// Copies a file that could not be read next to itself under a name of its
+    /// own, so that a save may write over the original. False when the copy
+    /// could not be made.
+    static func keepUnreadableFile() -> Bool {
+        let stamp = Int(Date().timeIntervalSince1970)
+        let copy = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("events-unreadable-\(stamp).json")
+        return (try? FileManager.default.copyItem(at: fileURL, to: copy)) != nil
     }
 
     /// False when the file could not be written.
