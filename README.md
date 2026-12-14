@@ -110,6 +110,13 @@ To show an event in a different slot widget, use **Change**; **Remove** takes
 it off its widget. The **Next up** and **All events** widgets fill themselves
 in and need no setup.
 
+Right-click a placed widget to switch between small and medium. Medium adds the
+day the event ends and how much of the wait is gone.
+
+If widgets stop updating or come up blank after you replace the app with a
+newer copy, open Dayslats once: it restarts its widgets on the first launch of
+a new copy.
+
 ## How it works
 
 ```
