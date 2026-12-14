@@ -101,6 +101,11 @@ final class EventHistory {
         if was.isCountUp != now.isCountUp {
             return (now.isCountUp ? String(localized: "Count Up") : String(localized: "Count Down"), nil)
         }
+        if was.runs != now.runs {
+            // Starting over at the limit replaces the oldest run.
+            let removed = (now.runs?.count ?? 0) < (was.runs?.count ?? 0)
+            return (removed ? String(localized: "Remove Run") : String(localized: "Start Over"), nil)
+        }
         // The count of a custom repeat is typed, a digit at a time.
         if was.recurrence != now.recurrence { return (String(localized: "Change Repeat"), "repeat:\(now.id)") }
         if was.slot != now.slot {
