@@ -630,8 +630,12 @@ struct DateFields: View {
         Binding(
             get: { event.start },
             set: { newValue in
-                event.start = newValue
-                if event.end < Self.dayAfter(newValue) { event.end = Self.dayAfter(newValue) }
+                // Both dates in one write. Saved one at a time, a repeating
+                // event would drop a start that is still past its end.
+                var moved = event
+                moved.start = newValue
+                if moved.end < Self.dayAfter(newValue) { moved.end = Self.dayAfter(newValue) }
+                event = moved
             })
     }
 
@@ -867,7 +871,7 @@ struct StyleGlyph: View {
                 .frame(width: 28, height: 28)
             case .number:
                 Text(value)
-                    .font(Face.numeral(40))
+                    .font(Face.numeral(value.hasDescender ? 32 : 40))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(.bottom, value.hasDescender ? 0 : -8)
