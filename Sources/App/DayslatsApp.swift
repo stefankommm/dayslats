@@ -22,6 +22,8 @@ final class AppModel: ObservableObject {
     @Published var now = Date()
     /// The event being set up in the "New Event" sheet. Nothing is saved until it is added.
     @Published var draft: CountdownEvent?
+    /// The count-up in the Start Over sheet, including when opened from a different row.
+    @Published var restarting: CountdownEvent?
     /// The event whose deletion is waiting for confirmation.
     @Published var pendingDelete: CountdownEvent.ID?
     /// Its name, kept so the dialog still reads right while it closes.
@@ -245,6 +247,9 @@ final class AppModel: ObservableObject {
     func windowAppeared() {
         mainWindowIsOpen = true
         syncClock()
+        if Snapshot.opensStartOver, let event = selectedEvent, event.isCountUp {
+            DispatchQueue.main.async { self.restarting = event }
+        }
         guard newEventWaitingForWindow else { return }
         newEventWaitingForWindow = false
         DispatchQueue.main.async { [weak self] in self?.beginDraft() }
@@ -353,6 +358,15 @@ final class AppModel: ObservableObject {
         pendingDelete = id
     }
 
+    func startOver(_ event: CountdownEvent, on date: Date) {
+        restarting = nil
+        guard let index = events.firstIndex(where: { $0.id == event.id }) else { return }
+        withAnimation(Motion.settle) {
+            events[index].startOver(on: date, at: Date())
+            selection = event.id
+        }
+    }
+
     /// Starts a new event from a menu: brings the window up first, because
     /// the sheet has nothing to attach to while the window is closed.
     func newEvent(openingWindow open: () -> Void) {
@@ -386,6 +400,7 @@ final class AppModel: ObservableObject {
     func open(_ link: URL) {
         guard let id = CountdownEvent.id(from: link), events.contains(where: { $0.id == id }) else { return }
         draft = nil
+        restarting = nil
         pendingDelete = nil
         select(id)
         sidebarFocusRequests += 1
@@ -563,6 +578,7 @@ struct EventCommands: Commands {
                 model.newEvent { openWindow(id: "main") }
             }
             .keyboardShortcut("n")
+            .disabled(model.restarting != nil)
         }
         CommandGroup(replacing: .sidebar) {
             Button(model.sidebarHidden ? "Show Sidebar" : "Hide Sidebar") {
@@ -572,13 +588,21 @@ struct EventCommands: Commands {
         }
         CommandMenu("Event") {
             let event = model.selectedEvent
-            // Not while the New Event sheet or the delete dialog is up.
-            let idle = event == nil || model.draft != nil || model.pendingDelete != nil
+            // Not while a sheet or the delete dialog is up.
+            let idle = event == nil || model.draft != nil || model.restarting != nil || model.pendingDelete != nil
             Button("Rename") { model.renameRequests += 1 }
                 .disabled(idle)
             Button("Duplicate") { if let event { model.duplicate(event.id) } }
                 .keyboardShortcut("d")
                 .disabled(idle)
+            if let event, event.isCountUp {
+                Button("Start Over…") {
+                    openWindow(id: "main")
+                    model.restarting = event
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(idle)
+            }
             Divider()
             if let event, event.slot != nil {
                 Button("Unassign from Widget") { model.assign(slot: nil, to: event.id) }
@@ -626,7 +650,8 @@ struct EventCommands: Commands {
 /// repeating demo event due today, `--custom` to have it repeat every two
 /// weeks, `--up` to open the New Event sheet on a count-up, `--since=N` to
 /// put the newer demo count-up N days in (100 is a milestone day, 365 an
-/// anniversary, 0 its first day), `--problem` to show the alert for an unreadable events file or
+/// anniversary, 0 its first day), `--start-over` to restart the selected count-up,
+/// `--problem` to show the alert for an unreadable events file or
 /// `--focus` to draw the list as holding the keyboard, `--empty` to show the
 /// window with no events. `--contrast` outlines
 /// the controls as Increase Contrast does. `--settings` pictures the Settings
@@ -641,6 +666,8 @@ enum Snapshot {
 
     /// `--new` opens the New Event sheet.
     static let opensNew = isDemo && CommandLine.arguments.contains("--new")
+
+    static let opensStartOver = isDemo && CommandLine.arguments.contains("--start-over")
 
     /// `--custom` gives the repeating demo event, and the draft in the New
     /// Event sheet, a custom repeat.
@@ -747,7 +774,12 @@ enum Snapshot {
             return e
         }
         events.append(since("Together", "heart.fill", "#E23D28", .ring, days: 612))
-        events.append(since("Smoke-free", "leaf.fill", "#E3E6EA", .bar, days: daysSince))
+        let runs = [18, 46, 27, 85, 39, 61, 104]
+        var smokeFree = since("Smoke-free", "leaf.fill", "#12735F", .bar, days: daysSince + runs.reduce(0, +))
+        for days in runs {
+            smokeFree.startOver(on: cal.date(byAdding: .day, value: days, to: smokeFree.start)!, at: today)
+        }
+        events.append(smokeFree)
         // Thesis deadline first, as in the README's pictures.
         for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
         return events

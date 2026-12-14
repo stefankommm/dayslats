@@ -76,6 +76,9 @@ struct ContentView: View {
         ) {
             NewEventSheet(event: model.draftBinding)
         }
+        .sheet(item: $model.restarting) { event in
+            StartOverSheet(event: event)
+        }
         .confirmationDialog(
             "Delete “\(model.pendingDeleteTitle)”?",
             isPresented: Binding(
@@ -442,6 +445,9 @@ struct Sidebar: View {
                     DispatchQueue.main.async { model.renameRequests += 1 }
                 }
                 Button("Duplicate") { model.duplicate(event.id) }
+                if event.isCountUp {
+                    Button("Start Over…") { model.restarting = event }
+                }
                 Divider()
                 Button("Delete Event…", role: .destructive) { model.requestDelete(event.id) }
             }
@@ -613,11 +619,15 @@ struct Studio: View {
                 header
                 Group {
                     WidgetTray(event: $event)
-                    VStack(alignment: .leading, spacing: 18) {
+                    // Leave room for the widget setup steps and the run history together.
+                    VStack(alignment: .leading, spacing: event.isCountUp && event.runs != nil && event.slot != nil ? 12 : 18) {
                         row("Counts") { KindField(event: $event, now: model.now) }
                         row(event.isCountUp ? "Since" : "Dates") { DateFields(event: $event) }
-                        // Something that never ends has nothing to start over.
-                        if !event.isCountUp {
+                        if event.isCountUp {
+                            if let runs = event.runs {
+                                row("Past runs") { RunHistory(event: $event, runs: runs, now: model.now) }
+                            }
+                        } else {
                             row("Repeat", alignment: .top, labelInset: 7) {
                                 RepeatField(
                                     event: $event, now: model.now,
@@ -1119,6 +1129,9 @@ struct DateFields: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .padding(.leading, 8)
+            Spacer(minLength: 0)
+            DockButton(label: "Start Over…") { model.restarting = event }
+                .help("Keep this run and count from a new date (⇧⌘R)")
         }
     }
 

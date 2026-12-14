@@ -236,6 +236,7 @@ struct MonthCalendar: View {
         .disabled(!allowed)
         .help(allowed ? "" : tooLate(day)
             ? "A count-up starts today or earlier: this day is still to come"
+            : latest != nil ? "This day is before the current run started"
             : "An event ends after it starts: this day is too early")
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + (today ? ", today" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
