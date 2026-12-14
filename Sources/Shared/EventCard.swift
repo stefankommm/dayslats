@@ -58,6 +58,11 @@ extension Color {
     }
 }
 
+extension Milestone {
+    /// Marks the day a count-up reaches a milestone, on its card and in lists.
+    static let symbol = "party.popper.fill"
+}
+
 extension String {
     /// True for a headline such as "Today", whose tail hangs under the line.
     /// The cards pull the space under the number in, which numerals and "Done"
@@ -103,13 +108,18 @@ extension CountdownEvent {
     /// gone, repeats monthly". "Gone" as the cards say it: "done" is the
     /// word for an event on its end day. A stretch of the calendar with no
     /// name of its own is said the way it would be in talk: "17 days left of
-    /// 2026, 95 percent gone".
+    /// 2026, 95 percent gone". A count-up says where it is going: "New job,
+    /// 128 days since, 200 days on 24 February".
     func spoken(at now: Date) -> String {
         let h = headline(at: now)
         let count = h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"
         var parts = [displayTitle, count]
         if let period, !hasOwnTitle { parts = [String(localized: "\(count) of \(period.phrase(for: start))")] }
-        if !isOver(at: now) {
+        if isCountUp {
+            let next = climb(at: now).next
+            let day = next.date.formatted(.dateTime.day().month(.wide))
+            parts.append(String(localized: "\(next.label) on \(day)"))
+        } else if !isOver(at: now) {
             parts.append(String(localized: "\(Int((shownProgress(at: now) * 100).rounded())) percent gone"))
         }
         // That the calendar starts over goes without saying.
@@ -223,6 +233,8 @@ struct EventCard: View {
         hasSurface ? AnyShapeStyle(event.onSurface) : AnyShapeStyle(.primary)
     }
     private var headlineText: Headline { event.headline(at: now) }
+    /// Asked for only where the event counts up.
+    private var climb: Climb { event.climb(at: now) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -257,6 +269,12 @@ struct EventCard: View {
                     .opacity(0.8)
                     .accessibilityLabel("Repeats \(recurrence.phrase)")
             }
+            // The day a count-up reaches a milestone.
+            if event.isCountUp, climb.reached != nil {
+                Image(systemName: Milestone.symbol)
+                    .font(.system(size: 10, weight: .bold))
+                    .opacity(0.9)
+            }
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
                 .opacity(0.9)
@@ -268,14 +286,23 @@ struct EventCard: View {
     private var percentText: String { event.shownProgress(at: now).formatted(.percent.precision(.fractionLength(0))) }
 
     /// What the wide card has room for and the small one does not: the day
-    /// the event ends and how far along it is.
+    /// the event ends and how far along it is. A count-up has no end, so it
+    /// names its next milestone and the day that falls on.
     private var facts: some View {
         VStack(alignment: .trailing, spacing: 1) {
-            Text(event.endLabel(at: now))
-                .font(Face.title(13))
-            Text("\(percentText) gone")
-                .font(Face.text(12))
-                .contentTransition(.numericText(value: progress))
+            if event.isCountUp {
+                let next = climb.next
+                Text("Next: \(next.label)")
+                    .font(Face.title(13))
+                Text("on \(CountdownEvent.shortDay(next.date, at: now))")
+                    .font(Face.text(12))
+            } else {
+                Text(event.endLabel(at: now))
+                    .font(Face.title(13))
+                Text("\(percentText) gone")
+                    .font(Face.text(12))
+                    .contentTransition(.numericText(value: progress))
+            }
         }
         .lineLimit(1)
         .fixedSize()
@@ -319,9 +346,10 @@ struct EventCard: View {
     // MARK: Styles
 
     /// One slat per day when the span is short enough, otherwise a fixed count.
+    /// For a count-up the span is the stretch to its next milestone.
     private var slatsBody: some View {
         let cap = wide ? 80 : 36
-        let count = max(1, min(cap, event.spanDays))
+        let count = max(1, min(cap, event.isCountUp ? climb.length : event.spanDays))
         return VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 68)
             SlatRow(count: count, progress: drawn, spacing: count > 50 ? 1.5 : 2)
@@ -359,7 +387,9 @@ struct EventCard: View {
     /// The wide dial has the ring where the other wide cards have their
     /// facts. So the end date goes on the line under the number, after the
     /// unit, where a three-digit count and a date with its year do not have
-    /// to share the width, and the ring says what its percentage is of.
+    /// to share the width, and the ring says what its percentage is of. A
+    /// count-up names its next milestone there, and its ring counts the days
+    /// to it.
     private var dialBody: some View {
         HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -369,7 +399,7 @@ struct EventCard: View {
                     unit
                     if wide {
                         if !headlineText.unit.isEmpty { Text(verbatim: "·").font(Face.text(12)) }
-                        Text(event.endLabel(at: now))
+                        Text(event.isCountUp ? String(localized: "Next: \(climb.next.label)") : event.endLabel(at: now))
                             .font(Face.title(12))
                             .lineLimit(1)
                     }
@@ -383,7 +413,23 @@ struct EventCard: View {
                     .trim(from: 0, to: max(0.001, drawn))
                     .stroke(style: StrokeStyle(lineWidth: 11, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
-                if wide {
+                if wide, event.isCountUp {
+                    let climb = climb
+                    if climb.reached != nil {
+                        // The ring is full: this is the day it was filling to.
+                        Image(systemName: Milestone.symbol)
+                            .font(.system(size: 22, weight: .bold))
+                    } else {
+                        VStack(spacing: -1) {
+                            Text((climb.next.days - climb.days).formatted(.number.grouping(.never)))
+                                .font(Face.title(15))
+                                .contentTransition(.numericText(value: Double(climb.days)))
+                            Text("to go")
+                                .font(Face.text(10.5))
+                        }
+                        .lineLimit(1)
+                    }
+                } else if wide {
                     VStack(spacing: -1) {
                         Text(percentText)
                             .font(Face.title(15))
@@ -440,6 +486,11 @@ struct EventStrip: View {
                         .font(.system(size: 8.5, weight: .bold))
                         .opacity(0.7)
                         .accessibilityLabel("Repeats \(recurrence.phrase)")
+                }
+                if event.isCountUp, event.climb(at: now).reached != nil {
+                    Image(systemName: Milestone.symbol)
+                        .font(.system(size: 8.5, weight: .bold))
+                        .opacity(0.8)
                 }
             }
             Spacer(minLength: 6)

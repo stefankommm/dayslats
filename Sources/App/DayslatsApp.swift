@@ -442,6 +442,7 @@ final class AppModel: ObservableObject {
         guard draft == nil else { return }
         var event = blankEvent()
         if Snapshot.customRepeat { event.recurrence = Recurrence(every: 2, unit: .week) }
+        if Snapshot.countsUp { event = event.counting(up: true, at: Date()) }
         draftSlotOffer = firstFreeSlot
         draftRepeatRefused = false
         event.slot = slotForNewEvent(offered: draftSlotOffer)
@@ -451,13 +452,18 @@ final class AppModel: ObservableObject {
     }
 
     /// Fills the sheet's form from a ready-made countdown, or empties it
-    /// again. The tick for a widget stays as it was set.
+    /// again. The tick for a widget stays as it was set, and so does the way
+    /// an emptied form counts; a ready-made one counts its own way.
     func fillDraft(from ready: ReadyMade?) {
         guard let current = draft else { return }
         // A new event to the form: nothing of the one before lingers in it.
         var event = blankEvent()
         event.slot = current.slot
-        if let ready { event = ready.event(at: now, from: event) }
+        if let ready {
+            event = ready.event(at: now, from: event)
+        } else if current.isCountUp {
+            event = event.counting(up: true, at: now)
+        }
         draftRepeatRefused = false
         lastDraft = event
         draft = event
@@ -492,6 +498,9 @@ final class AppModel: ObservableObject {
         event.title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
         // A stretch of the calendar needs no name: it has the calendar's.
         guard event.hasOwnTitle || event.period != nil, !draftRepeatRefused else { return }
+        // A count-up has no end. The field has to hold a date all the same,
+        // and the start is the one an older Dayslats makes most sense of.
+        if event.isCountUp { event.end = event.start }
         lastDraft = event
         draft = nil
         if let slot = event.slot, occupant(of: slot) != nil { event.slot = firstFreeSlot }
@@ -683,14 +692,17 @@ struct EventCommands: Commands {
 /// slots, `--placed` to act as if the Slot 1 widget were on the desktop
 /// (`--placed=1,3` for the widgets of other slots), `--due` to make the
 /// repeating demo event due today, `--custom` to have it repeat every two
-/// weeks, `--problem` to show the alert for an unreadable events file or
-/// `--focus` to draw the list as holding the keyboard, `--empty` to show the
-/// window with no events, `--first` to show it as the first launch does,
-/// `--time` to fill the list with the countdowns of time itself, and
-/// `--ready=ID` to fill the New Event sheet from a ready-made countdown
-/// (`--ready=year`; the ids are in `ReadyMade.all`), `--ideas` to open the
-/// sheet with the ready-made countdowns beside the form. `--contrast` outlines
-/// the controls as Increase Contrast does. `--settings` pictures the Settings
+/// weeks, `--up` to open the New Event sheet on a count-up, `--since=N` to
+/// put the newer demo count-up N days in (100 is a milestone day, 365 an
+/// anniversary, 0 its first day), `--problem` to show the alert for an
+/// unreadable events file or `--focus` to draw the list as holding the
+/// keyboard, `--empty` to show the window with no events, `--first` to show
+/// it as the first launch does, `--time` to fill the list with the
+/// countdowns of time itself, and `--ready=ID` to fill the New Event sheet
+/// from a ready-made countdown (`--ready=year`, `--ready=new-job`; the ids
+/// are in `ReadyMade.all`), `--ideas` to open the sheet with the ready-made
+/// countdowns beside the form. `--contrast` outlines the controls as
+/// Increase Contrast does. `--settings` pictures the Settings
 /// window and `--about` the About panel instead of the main window. A
 /// popover is a window of its own: add `--screen` to take the picture off the
 /// screen, with the popover in it. Nothing is saved in either mode.
@@ -720,6 +732,15 @@ enum Snapshot {
     /// `--custom` gives the repeating demo event, and the draft in the New
     /// Event sheet, a custom repeat.
     static let customRepeat = isDemo && CommandLine.arguments.contains("--custom")
+
+    /// `--up` has the draft in the New Event sheet count up.
+    static let countsUp = isDemo && CommandLine.arguments.contains("--up")
+
+    /// `--since=N` puts the newer demo count-up N days in, to picture a
+    /// milestone day or the first day. 128 without it.
+    static let daysSince: Int = {
+        CommandLine.arguments.first { $0.hasPrefix("--since=") }.flatMap { Int($0.dropFirst(8)) } ?? 128
+    }()
 
     /// `--contrast` outlines the controls as Increase Contrast does.
     static let contrast = isDemo && CommandLine.arguments.contains("--contrast")
@@ -814,6 +835,16 @@ enum Snapshot {
         // `--custom` has it repeat every two weeks, to picture a custom repeat.
         rent.recurrence = customRepeat ? Recurrence(every: 2, unit: .week) : .monthly
         events.append(rent)
+        // Two that count up, after the rest so that the slots below and the
+        // pictures made with `--select` keep their events.
+        func since(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, days: Int) -> CountdownEvent {
+            var e = make(title, symbol, hex, style, left: 0, span: days)
+            e.end = e.start
+            e.countsUp = true
+            return e
+        }
+        events.append(since("Together", "heart.fill", "#E23D28", .ring, days: 612))
+        events.append(since("Smoke-free", "leaf.fill", "#E3E6EA", .bar, days: daysSince))
         // Thesis deadline first, as in the README's pictures.
         for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
         return events

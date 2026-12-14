@@ -171,6 +171,43 @@ extension Calendar {
     }
 }
 
+/// A round count that a count-up reaches: 100 days, 2 years.
+struct Milestone: Hashable {
+    /// Days from the start day to the day it is reached.
+    let days: Int
+    /// The day it is reached.
+    let date: Date
+    /// Set for an anniversary, which is counted in years.
+    var years: Int? = nil
+
+    /// The day counts that are marked in the first year. After them come the
+    /// anniversaries, one a year, for as long as the count runs.
+    static let inDays = [10, 30, 50, 100, 200]
+
+    /// "100 days", "2 years".
+    var label: String {
+        if let years { return Counted.text("milestone.years", years, one: "%lld year", other: "%lld years") }
+        return Counted.text("milestone.days", days, one: "%lld day", other: "%lld days")
+    }
+}
+
+/// Where a count-up stands on one day: how far it has come, and between
+/// which two milestones. A count-up has no end to measure progress against,
+/// so its cards draw the way to the next milestone and start over from there.
+struct Climb {
+    /// Whole days since the start day.
+    let days: Int
+    /// The milestone reached on this very day, if there is one.
+    let reached: Milestone?
+    /// The next milestone still to come.
+    let next: Milestone
+    /// How many days the stretch on show is long: from the last milestone to
+    /// the next, or on a milestone day, the stretch that ends today.
+    let length: Int
+    /// The share of that stretch behind, from 0 to 1. Full on a milestone day.
+    let progress: Double
+}
+
 /// The big number on a card and the words beside it.
 struct Headline {
     /// The number, or a word on the end day: "Today", "Done".
@@ -182,14 +219,15 @@ struct Headline {
     /// True when the count is of hours, on the last day.
     var isHours = false
     /// The count behind the value: days or hours left, or days since the end.
-    /// Nil for a word.
+    /// Nil for a word. For a count-up, always the days since its start, also
+    /// on an anniversary, when the value is the years.
     var count: Int? = nil
 }
 
 /// Saved as JSON. A field added later has to be optional, as `slot`,
-/// `recurrence` and `period` are: the events file of someone updating does not have it yet,
-/// and a file missing a field that is not optional cannot be read. A new
-/// field is also read in `init(from:)`, below.
+/// `recurrence`, `period` and `countsUp` are: the events file of someone
+/// updating does not have it yet, and a file missing a field that is not
+/// optional cannot be read. A new field is also read in `init(from:)`, below.
 struct CountdownEvent: Codable, Identifiable, Hashable {
     static let slotCount = 4
 
@@ -210,6 +248,18 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// dates are read off the calendar, and the saved ones are only what they
     /// were when it was added. Optional, so files saved before it still load.
     var period: Period? = nil
+    /// True for an event that counts up from its start date and never ends:
+    /// days since a first day at work, or a last cigarette. Optional, so files
+    /// saved before counting up existed still load, and left out of the file
+    /// for a countdown. Read it through `isCountUp`.
+    ///
+    /// A count-up has no end, does not repeat and follows no stretch of the
+    /// calendar. `end` stays in the file, because every version needs it
+    /// there to read the event; an older Dayslats shows a count-up as a
+    /// countdown that ended on that day.
+    var countsUp: Bool? = nil
+
+    var isCountUp: Bool { countsUp == true }
 
     /// True when the event has been given a name.
     var hasOwnTitle: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -231,14 +281,17 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
         return period == nil ? days : days + 1
     }
 
-    /// Share of the start-to-end span that has passed, clamped to 0...1.
+    /// Share of the start-to-end span that has passed, clamped to 0...1. For
+    /// a count-up, the share of the way to its next milestone.
     func progress(at now: Date) -> Double {
+        if isCountUp { return climb(at: now).progress }
         let total = end.timeIntervalSince(start)
         guard total > 0 else { return now >= end ? 1 : 0 }
         return min(1, max(0, now.timeIntervalSince(start) / total))
     }
 
-    func isOver(at now: Date) -> Bool { now >= end }
+    /// A count-up is never over.
+    func isOver(at now: Date) -> Bool { !isCountUp && now >= end }
 
     /// Whole days until the start day, for an event that has not begun. Nil
     /// once it has.
@@ -268,6 +321,8 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// each of those the round on show becomes the dates to count from, so
     /// the date the event is due on does not move under the edit.
     func saving(_ edited: CountdownEvent, at now: Date) -> CountdownEvent {
+        // A count-up is saved as it is edited: it has no rounds.
+        guard !edited.isCountUp else { return edited }
         let shown = resolved(at: now)
         guard let repeats = edited.recurrence, edited.end == shown.end else { return edited }
         if let was = recurrence, was != repeats, shown.end != end { return edited }
@@ -289,8 +344,8 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
 
     /// True once the end day is over. Through that day the event still counts
     /// as current: it is the day the wait was for. A repeating event, seen
-    /// through `resolved(at:)`, is never finished.
-    func isFinished(at now: Date) -> Bool { now >= Calendar.current.dayAfter(end) }
+    /// through `resolved(at:)`, is never finished, and nor is a count-up.
+    func isFinished(at now: Date) -> Bool { !isCountUp && now >= Calendar.current.dayAfter(end) }
 
     /// The event as it stands at `now`. A repeating event that has ended is
     /// moved on to its current round: it starts where the last round ended and
@@ -315,7 +370,7 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
             copy.end = round.end.addingTimeInterval(-1)
             return copy
         }
-        guard let step = recurrence?.step, now >= cal.dayAfter(end) else { return self }
+        guard !isCountUp, let step = recurrence?.step, now >= cal.dayAfter(end) else { return self }
         func ending(_ round: Int) -> Date {
             cal.date(byAdding: step.component, value: round * step.count, to: end) ?? end
         }
@@ -343,18 +398,106 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
         if period == nil, now < end, cal.isDate(end, inSameDayAs: now) {
             return String(localized: "Today, \(end.formatted(date: .omitted, time: .shortened))")
         }
+        let day = Self.shortDay(end, at: now)
+        return isFinished(at: now) ? String(localized: "Ended \(day)") : day
+    }
+
+    /// A day, short enough for a card: "Thu 17 Dec", with the year when it is
+    /// not this one.
+    static func shortDay(_ date: Date, at now: Date) -> String {
+        let cal = Calendar.current
         var format = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
-        if cal.component(.year, from: end) != cal.component(.year, from: now) {
+        if cal.component(.year, from: date) != cal.component(.year, from: now) {
             format = format.year()
         }
-        let day = end.formatted(format)
-        return isFinished(at: now) ? String(localized: "Ended \(day)") : day
+        return date.formatted(format)
+    }
+
+    // MARK: Counting up
+
+    /// The event as the other kind. Counting up starts today at the latest,
+    /// and drops the repeat and the stretch of the calendar, which it has no
+    /// use for. Counting down again needs an end that is still to come, and
+    /// gets one a month from today when the end it has is not.
+    func counting(up: Bool, at now: Date) -> CountdownEvent {
+        guard up != isCountUp else { return self }
+        let cal = Calendar.current
+        var copy = self
+        copy.countsUp = up ? true : nil
+        if up {
+            copy.recurrence = nil
+            copy.period = nil
+            copy.start = min(start, cal.startOfDay(for: now))
+        } else if end <= now {
+            copy.end = cal.date(byAdding: .month, value: 1, to: cal.startOfDay(for: now)) ?? end
+        }
+        return copy
+    }
+
+    /// Where a count-up stands at `now`. Days are calendar days, so the count
+    /// goes up at midnight whatever time of day the start was.
+    func climb(at now: Date) -> Climb {
+        let cal = Calendar.current
+        let first = cal.startOfDay(for: start)
+        let days = max(0, cal.dateComponents([.day], from: first, to: cal.startOfDay(for: now)).day ?? 0)
+        // Milestones by number: the day counts, then the anniversaries. An
+        // anniversary is the same date a year on, 365 days or 366.
+        func milestone(_ index: Int) -> Milestone {
+            if index < Milestone.inDays.count {
+                let count = Milestone.inDays[index]
+                return Milestone(days: count, date: cal.date(byAdding: .day, value: count, to: first) ?? first)
+            }
+            let years = index - Milestone.inDays.count + 1
+            let date = cal.date(byAdding: .year, value: years, to: first) ?? first
+            return Milestone(
+                days: cal.dateComponents([.day], from: first, to: date).day ?? 365 * years,
+                date: date, years: years)
+        }
+        // The first milestone not yet behind. After the first year the search
+        // starts at the last anniversary, not at ten days.
+        let years = cal.dateComponents([.year], from: first, to: cal.startOfDay(for: now)).year ?? 0
+        var index = years > 0 ? Milestone.inDays.count + years - 1 : 0
+        while milestone(index).days < days { index += 1 }
+        let ahead = milestone(index)
+        let behind = index > 0 ? milestone(index - 1).days : 0
+        if ahead.days == days {
+            return Climb(
+                days: days, reached: ahead, next: milestone(index + 1),
+                length: ahead.days - behind, progress: 1)
+        }
+        return Climb(
+            days: days, reached: nil, next: ahead, length: ahead.days - behind,
+            progress: Double(days - behind) / Double(max(1, ahead.days - behind)))
     }
 
     /// The big number and its caption, e.g. ("42", "days left").
     func headline(at now: Date) -> Headline {
         // In the reader's own digits, without a thousands mark.
         func number(_ count: Int) -> String { count.formatted(.number.grouping(.never)) }
+        if isCountUp {
+            let climb = climb(at: now)
+            // The start day itself has no days behind it to count.
+            if climb.days == 0 {
+                return Headline(value: String(localized: "Today"), unit: "", isWord: true, count: 0)
+            }
+            // A milestone day says so: "100 days today", "2 years today".
+            if let years = climb.reached?.years {
+                return Headline(
+                    value: number(years),
+                    unit: Counted.text("headline.yearsToday", years, one: "year today", other: "years today"),
+                    count: climb.days)
+            }
+            if climb.reached != nil {
+                return Headline(
+                    value: number(climb.days),
+                    unit: Counted.text("headline.daysToday", climb.days, one: "day today", other: "days today"),
+                    count: climb.days)
+            }
+            return Headline(
+                value: number(climb.days),
+                unit: Counted.text("headline.daysSince", climb.days, one: "day since", other: "days since"),
+                count: climb.days)
+        }
         let cal = Calendar.current
         let days = cal.dateComponents(
             [.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: end)).day ?? 0
@@ -404,6 +547,10 @@ extension CountdownEvent {
         // A period a newer version added is read as none: the event keeps
         // the dates and the repeat it was saved with.
         period = try? fields.decodeIfPresent(Period.self, forKey: .period)
+        countsUp = try? fields.decodeIfPresent(Bool.self, forKey: .countsUp)
+        // A count-up follows no stretch of the calendar: it has no end to
+        // follow it with. A file edited by hand could ask for both.
+        if isCountUp { period = nil }
     }
 }
 
@@ -495,13 +642,21 @@ enum EventStore {
         }
     }
 
-    /// Events as they stand at `now`: current ones first (soonest on top),
-    /// then finished ones.
+    /// Events as they stand at `now`: current countdowns first (soonest on
+    /// top), then the count-ups (longest running on top), then finished
+    /// countdowns.
     static func sorted(_ events: [CountdownEvent], at now: Date) -> [CountdownEvent] {
-        events.map { $0.resolved(at: now) }.sorted { a, b in
-            let aOver = a.isFinished(at: now), bOver = b.isFinished(at: now)
-            if aOver != bOver { return !aOver }
-            return aOver ? a.end > b.end : a.end < b.end
+        func group(_ event: CountdownEvent) -> Int {
+            event.isCountUp ? 1 : event.isFinished(at: now) ? 2 : 0
+        }
+        return events.map { $0.resolved(at: now) }.sorted { a, b in
+            let aGroup = group(a), bGroup = group(b)
+            if aGroup != bGroup { return aGroup < bGroup }
+            switch aGroup {
+            case 0: return a.end < b.end
+            case 1: return a.start < b.start
+            default: return a.end > b.end
+            }
         }
     }
 
@@ -509,9 +664,11 @@ enum EventStore {
     /// those still counting down. A one-off that ended earlier today reads
     /// "Done today", and gives way to anything still to come; it is shown
     /// only while nothing else is current. A repeating event due today reads
-    /// "Today" and keeps its place: that day is what its wait was for.
+    /// "Today" and keeps its place: that day is what its wait was for. A
+    /// count-up is never next: nothing about it is coming up.
     static func nextUp(_ events: [CountdownEvent], at now: Date) -> CountdownEvent? {
-        let current = events.lazy.map { $0.resolved(at: now) }.filter { !$0.isFinished(at: now) }
+        let current = events.lazy.map { $0.resolved(at: now) }
+            .filter { !$0.isCountUp && !$0.isFinished(at: now) }
         return current.filter { $0.recurrence != nil || !$0.isOver(at: now) }.min { $0.end < $1.end }
             ?? current.min { $0.end < $1.end }
     }

@@ -185,7 +185,7 @@ struct NextUpWidget: Widget {
                 hint: entry.unreadable ? DayslatsEntry.unreadableHint : "Nothing coming up.\nAdd an event in Dayslats.")
         }
         .configurationDisplayName("Next up")
-        .description("Changes by itself: always the event that ends soonest. For one fixed event, use a slot widget.")
+        .description("Changes by itself: always the countdown that ends soonest. For one fixed event, use a slot widget.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -196,7 +196,7 @@ struct ListWidget: Widget {
             ListView(entry: entry)
         }
         .configurationDisplayName("All events")
-        .description("A list of your countdowns, soonest first.")
+        .description("A list of your events: countdowns soonest first, then what you are counting up.")
         .supportedFamilies([.systemMedium, .systemLarge])
     }
 }

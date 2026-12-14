@@ -55,6 +55,7 @@ struct ReadyMade: Identifiable {
         event.colorHex = colorHex
         event.style = style
         event.period = nil
+        event.countsUp = nil
         switch when {
         case .period(let period):
             // No name of its own: it is called after the stretch it is on.
