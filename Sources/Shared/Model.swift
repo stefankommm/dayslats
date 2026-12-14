@@ -16,6 +16,38 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How often an event comes round again once it has ended.
+enum Recurrence: String, Codable, CaseIterable, Identifiable {
+    case weekly, monthly, yearly
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .weekly: return "Weekly"
+        case .monthly: return "Monthly"
+        case .yearly: return "Yearly"
+        }
+    }
+
+    /// One round, as a calendar step.
+    fileprivate var step: (component: Calendar.Component, count: Int) {
+        switch self {
+        case .weekly: return (.day, 7)
+        case .monthly: return (.month, 1)
+        case .yearly: return (.year, 1)
+        }
+    }
+}
+
+extension Calendar {
+    /// Midnight after the given moment.
+    func dayAfter(_ date: Date) -> Date {
+        let day = startOfDay(for: date)
+        return self.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+    }
+}
+
 struct CountdownEvent: Codable, Identifiable, Hashable {
     static let slotCount = 4
 
@@ -29,6 +61,9 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     var colorHex = "#2346E8"
     /// Which "Slot N" widget shows this event (1...slotCount), or nil for none.
     var slot: Int? = nil
+    /// Set for an event that starts over when it ends, such as rent. Optional,
+    /// so files saved before repeating existed still load.
+    var recurrence: Recurrence? = nil
 
     /// The name to show: never blank.
     var displayTitle: String {
@@ -50,6 +85,33 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     }
 
     func isOver(at now: Date) -> Bool { now >= end }
+
+    /// The event as it stands at `now`. A repeating event that has ended is
+    /// moved on to its current round: it starts where the last round ended and
+    /// ends one week, month or year later. It stays "Done" for the rest of its
+    /// end day and rolls over at midnight.
+    ///
+    /// Nothing is written back. Every round is counted from the dates the event
+    /// was given, so rent due on the 31st falls on 28 February and on 31 March
+    /// again, and the widgets, which cannot write, roll over without the app.
+    func resolved(at now: Date) -> CountdownEvent {
+        let cal = Calendar.current
+        guard let step = recurrence?.step, now >= cal.dayAfter(end) else { return self }
+        func ending(_ round: Int) -> Date {
+            cal.date(byAdding: step.component, value: round * step.count, to: end) ?? end
+        }
+        // Whole rounds since the first end, less one: month ends of unequal
+        // length can put the count one round ahead.
+        let passed = (cal.dateComponents([step.component], from: end, to: now)
+            .value(for: step.component) ?? 0) / step.count
+        var round = max(1, passed - 1)
+        let last = round + 3
+        while round < last, now >= cal.dayAfter(ending(round)) { round += 1 }
+        var copy = self
+        copy.start = ending(round - 1)
+        copy.end = ending(round)
+        return copy
+    }
 
     /// The big number and its caption, e.g. ("42", "days left").
     func headline(at now: Date) -> (value: String, unit: String) {
@@ -100,9 +162,10 @@ enum EventStore {
         try? data.write(to: fileURL, options: .atomic)
     }
 
-    /// Events still to come first (soonest on top), then finished ones.
+    /// Events as they stand at `now`: still to come first (soonest on top),
+    /// then finished ones.
     static func sorted(_ events: [CountdownEvent], at now: Date) -> [CountdownEvent] {
-        events.sorted { a, b in
+        events.map { $0.resolved(at: now) }.sorted { a, b in
             let aOver = a.isOver(at: now), bOver = b.isOver(at: now)
             if aOver != bOver { return !aOver }
             return aOver ? a.end > b.end : a.end < b.end

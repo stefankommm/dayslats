@@ -3,7 +3,13 @@ import WidgetKit
 
 struct DayslatsEntry: TimelineEntry {
     let date: Date
+    /// The events as they stand at `date`, repeating ones on their current round.
     let events: [CountdownEvent]
+
+    init(date: Date, events: [CountdownEvent]) {
+        self.date = date
+        self.events = events.map { $0.resolved(at: date) }
+    }
 }
 
 struct DayslatsProvider: TimelineProvider {

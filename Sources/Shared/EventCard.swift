@@ -133,6 +133,12 @@ struct EventCard: View {
                 .lineLimit(wide ? 1 : 2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
+            if event.recurrence != nil {
+                Image(systemName: "repeat")
+                    .font(.system(size: 10, weight: .bold))
+                    .opacity(0.7)
+                    .accessibilityLabel("Repeats")
+            }
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
                 .opacity(0.9)
