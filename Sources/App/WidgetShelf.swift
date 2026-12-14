@@ -52,8 +52,10 @@ struct WidgetShelf: View {
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
-        .animation(.snappy(duration: 0.25), value: model.events.map(\.slot))
-        .animation(.snappy(duration: 0.25), value: model.placedSlots)
+        // The timing of the widget panel in the studio, which changes with
+        // the same click, and none at all under Reduce Motion.
+        .animation(Motion.settle, value: model.events.map(\.slot))
+        .animation(Motion.settle, value: model.placedSlots)
     }
 }
 
@@ -111,7 +113,8 @@ private struct ShelfRow: View {
             .frame(height: 38)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color.primary.opacity(selected ? 0.09 : hovered.wrappedValue && acts ? 0.05 : 0)))
+                    .fill(Color.primary.opacity(selected ? 0.09 : hovered.wrappedValue && acts ? 0.05 : 0))
+                    .animation(Motion.hover, value: hovered.wrappedValue))
             .contrastEdge(RoundedRectangle(cornerRadius: 9, style: .continuous), shown: selected)
             .contentShape(Rectangle())
         }

@@ -24,6 +24,8 @@ final class AppModel: ObservableObject {
     @Published var pendingDelete: CountdownEvent.ID?
     /// Its name, kept so the dialog still reads right while it closes.
     private(set) var pendingDeleteTitle = ""
+    /// The event last deleted, kept so its studio still shows it while it fades out.
+    private var lastDeleted: CountdownEvent?
     /// Slots whose widget is out on the desktop or in Notification Centre.
     @Published var placedSlots: Set<Int> = []
     /// Bumped to hand keyboard focus back to the sidebar.
@@ -258,7 +260,7 @@ final class AppModel: ObservableObject {
     }
 
     func select(_ id: CountdownEvent.ID?) {
-        withAnimation(.snappy(duration: 0.3)) { selection = id }
+        withAnimation(Motion.settle) { selection = id }
     }
 
     /// Moves the selection up or down the sidebar order.
@@ -296,8 +298,11 @@ final class AppModel: ObservableObject {
         lastDraft = event
         draft = nil
         if let slot = event.slot, occupant(of: slot) != nil { event.slot = firstFreeSlot }
-        events.append(event)
-        selection = event.id
+        // The new row slides into its place in the list as the sheet leaves.
+        withAnimation(Motion.settle) {
+            events.append(event)
+            selection = event.id
+        }
     }
 
     /// Falls back to the last draft so the sheet keeps its content while closing.
@@ -318,8 +323,11 @@ final class AppModel: ObservableObject {
     }
 
     func delete(_ id: CountdownEvent.ID) {
-        events.removeAll { $0.id == id }
-        if selection == id { selection = sortedEvents.first?.id }
+        lastDeleted = events.first { $0.id == id }
+        withAnimation(Motion.settle) {
+            events.removeAll { $0.id == id }
+            if selection == id { selection = sortedEvents.first?.id }
+        }
     }
 
     /// Gives a slot to one event and takes it away from whichever event had it.
@@ -338,7 +346,11 @@ final class AppModel: ObservableObject {
     func binding(for id: CountdownEvent.ID) -> Binding<CountdownEvent>? {
         guard events.contains(where: { $0.id == id }) else { return nil }
         return Binding(
-            get: { (self.events.first { $0.id == id } ?? CountdownEvent()).resolved(at: self.now) },
+            get: {
+                let gone = self.lastDeleted.flatMap { $0.id == id ? $0 : nil }
+                let event = self.events.first { $0.id == id } ?? gone ?? CountdownEvent()
+                return event.resolved(at: self.now)
+            },
             set: { updated in
                 guard let index = self.events.firstIndex(where: { $0.id == id }) else { return }
                 self.events[index] = self.events[index].saving(updated, at: self.now)

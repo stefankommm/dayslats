@@ -114,6 +114,9 @@ extension View {
 
 struct EmptyState: View {
     @EnvironmentObject private var model: AppModel
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    /// False until the view is on show; then the slats stand up one by one.
+    private let risen = State(initialValue: Motion.still)
 
     var body: some View {
         VStack(spacing: 14) {
@@ -121,11 +124,14 @@ struct EmptyState: View {
                 ForEach(0..<9, id: \.self) { index in
                     Rectangle()
                         .frame(width: 7, height: 44)
-                        .opacity(index < 6 ? 0.8 : 0.2)
+                        .scaleEffect(y: risen.wrappedValue ? 1 : 0.1, anchor: .bottom)
+                        .opacity(risen.wrappedValue ? (index < 6 ? 0.8 : 0.2) : 0)
+                        .animation(Motion.settle?.delay(0.15 + Double(index) * 0.04), value: risen.wrappedValue)
                 }
             }
             .padding(.bottom, 10)
             .accessibilityHidden(true)
+            .onAppear { risen.wrappedValue = true }
             Text("What are you looking forward to?")
                 .font(Face.title(20))
             Text("Add a launch, a trip or a birthday and count the days.")
@@ -145,6 +151,8 @@ struct EmptyState: View {
 struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
     @FocusState private var focused: Bool
+    /// The selection's fill, which slides from row to row.
+    @Namespace private var marker
 
     var body: some View {
         // Sorted once for the whole pass: finished events come after the rest.
@@ -168,12 +176,11 @@ struct Sidebar: View {
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 24)
-                    .background(Color.primary.opacity(0.07))
-                    .clipShape(Capsule())
+                    .ground(Capsule(), rest: 0.07, lift: 0.13)
                     .contrastEdge(Capsule())
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy())
                 .help("New event (⌘N)")
             }
             .padding(.horizontal, 12)
@@ -197,6 +204,8 @@ struct Sidebar: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
+                // A new end date slides the row to its new place.
+                .animation(Motion.settle, value: [upcoming.map(\.id), finished.map(\.id)])
             }
             // Arrow keys can move the selection past the visible rows.
             .onChange(of: model.selection) { _, id in
@@ -232,9 +241,9 @@ struct Sidebar: View {
             } label: {
                 SidebarRow(
                     event: event, now: model.now, selected: model.selection == event.id,
-                    showing: event.slot.map(model.placedSlots.contains) ?? false)
+                    showing: event.slot.map(model.placedSlots.contains) ?? false, marker: marker)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Springy(scale: 0.985))
             .contextMenu {
                 Button("Delete Event…", role: .destructive) { model.requestDelete(event.id) }
             }
@@ -252,79 +261,94 @@ struct SidebarRow: View {
     let selected: Bool
     /// True while a widget on the desktop is showing this event.
     var showing = false
+    /// Shared by every row, so the selection's fill can slide between them.
+    let marker: Namespace.ID
 
     var body: some View {
         let h = event.headline(at: now)
         let finished = event.isFinished(at: now)
-        HStack(spacing: 10) {
-            Image(systemName: event.symbol)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(event.onSurface)
-                .frame(width: 30, height: 30)
-                .background(event.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .opacity(finished ? 0.55 : 1)
-                .overlay(alignment: .bottomTrailing) {
-                    // Hangs off the tile's trailing corner, on either side.
-                    if showing { ShowingBadge(ringed: true).padding([.bottom, .trailing], -4) }
-                }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(event.displayTitle)
-                    .font(Face.title(13))
-                    .lineLimit(1)
-                HStack(spacing: 3) {
-                    if let recurrence = event.recurrence {
-                        Image(systemName: "repeat")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .help("Repeats \(recurrence.phrase)")
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Hovering { hovered in
+            HStack(spacing: 10) {
+                Image(systemName: event.symbol)
+                    .font(.system(size: 13, weight: .bold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(event.onSurface)
+                    .frame(width: 30, height: 30)
+                    .background(event.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .opacity(finished ? 0.55 : 1)
+                    .animation(Motion.quick, value: event.symbol)
+                    .animation(Motion.settle, value: event.colorHex)
+                    .overlay(alignment: .bottomTrailing) {
+                        // Hangs off the tile's trailing corner, on either side.
+                        if showing { ShowingBadge(ringed: true).padding([.bottom, .trailing], -4) }
                     }
-                    Text(shortDate)
-                        .font(Face.text(10.5))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(event.displayTitle)
+                        .font(Face.title(13))
                         .lineLimit(1)
-                    if let slot = event.slot {
-                        // Kept whole: with the repeat mark on the line, the
-                        // date gives way before the slot does.
-                        Text("· Slot \(slot)")
+                    HStack(spacing: 3) {
+                        if let recurrence = event.recurrence {
+                            Image(systemName: "repeat")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .help("Repeats \(recurrence.phrase)")
+                        }
+                        Text(shortDate)
                             .font(Face.text(10.5))
                             .lineLimit(1)
-                            .fixedSize()
-                            .layoutPriority(1)
+                        if let slot = event.slot {
+                            // Kept whole: with the repeat mark on the line, the
+                            // date gives way before the slot does.
+                            Text("· Slot \(slot)")
+                                .font(Face.text(10.5))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .layoutPriority(1)
+                        }
                     }
-                }
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.phrase)" } ?? subtitle)
-            }
-            Spacer(minLength: 6)
-            if h.isWord {
-                // The end day itself: "Done", or "Today" for a repeating event.
-                Text(h.value)
-                    .font(Face.title(12))
-            } else if finished {
-                Text("\(h.value)d ago")
-                    .font(Face.text(11))
                     .foregroundStyle(.secondary)
-            } else {
-                HStack(alignment: .center, spacing: 2) {
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.phrase)" } ?? subtitle)
+                }
+                Spacer(minLength: 6)
+                if h.isWord {
+                    // The end day itself: "Done", or "Today" for a repeating event.
                     Text(h.value)
-                        .font(Face.numeral(25))
-                        .padding(.bottom, -6)
-                        .contentTransition(.numericText())
-                    Text(h.isHours ? "h" : "d")
+                        .font(Face.title(12))
+                } else if finished {
+                    Text("\(h.value)d ago")
                         .font(Face.text(11))
                         .foregroundStyle(.secondary)
-                        .padding(.top, 5)
+                } else {
+                    HStack(alignment: .center, spacing: 2) {
+                        Text(h.value)
+                            .font(Face.numeral(25))
+                            .padding(.bottom, -6)
+                            .contentTransition(.numericText(value: Double(h.value) ?? 0))
+                            .animation(Motion.quick, value: h.value)
+                        Text(h.isHours ? "h" : "d")
+                            .font(Face.text(11))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 5)
+                    }
                 }
             }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
+            .background {
+                if selected {
+                    shape.fill(Color.primary.opacity(0.09))
+                        .matchedGeometryEffect(id: "selection", in: marker)
+                }
+            }
+            .background(
+                shape.fill(Color.primary.opacity(hovered && !selected ? 0.045 : 0))
+                    .animation(Motion.hover, value: hovered))
+            .contrastEdge(shape, shown: selected)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(selected ? 0.09 : 0)))
-        .contrastEdge(RoundedRectangle(cornerRadius: 10, style: .continuous), shown: selected)
-        .contentShape(Rectangle())
     }
 
     /// The end date as the row shows it: without the year while that is this
@@ -384,6 +408,9 @@ struct Studio: View {
                 })
             }
             .frame(width: Self.width)
+            // The widget panel changes height: the rows under it move with it.
+            .animation(Motion.settle, value: event.slot)
+            .animation(Motion.settle, value: model.placedSlots)
             .padding(.horizontal, 28)
             .padding(.top, 20)
             .padding(.bottom, 28)
@@ -395,11 +422,14 @@ struct Studio: View {
         HStack(spacing: 12) {
             Image(systemName: event.symbol)
                 .font(.system(size: 16, weight: .bold))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(event.onSurface)
                 .frame(width: 38, height: 38)
                 .background(event.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .hairline(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .animation(Motion.quick, value: event.symbol)
+                .animation(Motion.settle, value: event.colorHex)
                 .accessibilityHidden(true)
             TextField("Event name", text: $event.title, prompt: Text("Event name"))
                 .textFieldStyle(.plain)
@@ -410,7 +440,9 @@ struct Studio: View {
                 // A field shows up under the pointer, so the name reads as editable.
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.primary.opacity(nameFocused ? 0.06 : nameHovered.wrappedValue ? 0.045 : 0)))
+                        .fill(Color.primary.opacity(nameFocused ? 0.06 : nameHovered.wrappedValue ? 0.045 : 0))
+                        .animation(Motion.hover, value: nameHovered.wrappedValue)
+                        .animation(Motion.hover, value: nameFocused))
                 .padding(.leading, -8)
                 .onHover { nameHovered.wrappedValue = $0 }
                 // Return or Escape ends the edit and gives the arrow keys back to the list.
@@ -421,13 +453,20 @@ struct Studio: View {
             Button {
                 model.requestDelete(event.id)
             } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+                // Under the pointer it says what it does: red, on a red ground.
+                Hovering { hovered in
+                    Image(systemName: "trash")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(hovered ? Color.red : Color.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.red.opacity(hovered ? 0.12 : 0)))
+                        .contentShape(Rectangle())
+                        .animation(Motion.hover, value: hovered)
+                }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .buttonStyle(Springy(scale: 0.9))
             .help("Delete event (⌘⌫)")
             .accessibilityLabel("Delete event")
         }
@@ -454,18 +493,37 @@ struct CardTile: View {
     let event: CountdownEvent
     let now: Date
     var wide = false
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    /// False until the card is on show; then its marks fill up to today.
+    private let drawn = State(initialValue: Motion.still)
 
     var body: some View {
         let glass = Self.desktopIsGlass
         let shape = RoundedRectangle(cornerRadius: glass ? 27 : 22, style: .continuous)
-        EventCard(event: event, now: now, wide: wide)
+        let size = CGSize(width: wide ? 344 : 164, height: 164)
+        let reveal = drawn.wrappedValue ? 1.0 : 0
+        EventCard(event: event, now: now, wide: wide, reveal: reveal)
             .padding(16)
-            .frame(width: wide ? 344 : 164, height: 164)
-            .background(EventSurface(event: event, now: now))
+            .frame(width: size.width, height: size.height)
+            .background(EventSurface(event: event, now: now, reveal: reveal))
             .overlay { if glass { Self.sheen } }
             .clipShape(shape)
             .hairline(shape)
             .overlay { if glass { shape.strokeBorder(Self.rim, lineWidth: 1.5).blendMode(.plusLighter) } }
+            .modifier(Tilt(size: size))
+            .animation(Motion.settle, value: look)
+            .onAppear {
+                withAnimation(Motion.sweep) { drawn.wrappedValue = true }
+            }
+    }
+
+    /// What animates on the card when it changes: the dates, style, colour
+    /// and icon, and the count. Not the name, which would blur while it is typed.
+    private var look: [AnyHashable] {
+        var unnamed = event
+        unnamed.title = ""
+        unnamed.slot = nil
+        return [unnamed, event.headline(at: now).value, event.progress(at: now)]
     }
 
     /// From macOS 26 the desktop sets widgets in glass: the colour is lit from
@@ -521,8 +579,6 @@ struct WidgetTray: View {
         .background(Color.primary.opacity(0.045))
         .clipShape(shape)
         .hairline(shape)
-        .animation(.snappy(duration: 0.25), value: event.slot)
-        .animation(.snappy(duration: 0.25), value: model.placedSlots)
     }
 
     private func preview(wide: Bool, caption: String) -> some View {
@@ -615,6 +671,8 @@ struct DesktopDock: View {
                 Image(systemName: placed ? "checkmark.circle.fill" : "macwindow.badge.plus")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(placed ? Color.green : Color.secondary)
+                    // The tick takes the icon's place once the widget is out.
+                    .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
                 Text(placed
                     ? "Showing in your “Slot \(slot)” widget"
@@ -623,7 +681,7 @@ struct DesktopDock: View {
                 if placed {
                     // The widget may sit in Notification Centre, or a second copy may be wanted.
                     Button(stepsReopened.wrappedValue ? "Hide steps" : "How to add it") {
-                        stepsReopened.wrappedValue.toggle()
+                        withAnimation(Motion.settle) { stepsReopened.wrappedValue.toggle() }
                     }
                     .buttonStyle(.link)
                     .font(Face.text(11.5))
@@ -652,6 +710,7 @@ struct DesktopDock: View {
                     step(2, "Search for **Dayslats** in the widget gallery.")
                     step(3, "Drag the **Slot \(slot)** widget onto the desktop.")
                 }
+                .transition(.opacity.combined(with: .offset(y: -6)))
             }
         }
     }
@@ -693,6 +752,8 @@ struct DateFields: View {
                 .font(Face.text(12))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 8)
+                .contentTransition(.numericText(value: Double(event.spanDays)))
+                .animation(Motion.quick, value: event.spanDays)
         }
     }
 
@@ -717,21 +778,31 @@ struct DateFields: View {
 struct Chip: View {
     let label: String
     let selected: Bool
+    /// Shared by a row of chips where one is always chosen, so the solid
+    /// ground slides from the old choice to the new.
+    var slide: Namespace.ID? = nil
     let action: () -> Void
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         Button(action: action) {
             Text(label)
                 .font(selected ? Face.title(12) : Face.text(12))
                 .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
                 .padding(.horizontal, 9)
                 .frame(height: 28)
-                .background(selected ? Color.primary : Color.primary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous), shown: !selected)
+                .background {
+                    if selected, let slide {
+                        shape.fill(Color.primary).matchedGeometryEffect(id: "chosen", in: slide)
+                    } else if selected {
+                        shape.fill(Color.primary)
+                    }
+                }
+                .ground(shape, lift: selected ? 0.06 : 0.105)
+                .contrastEdge(shape, shown: !selected)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy())
         .fixedSize()
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -759,6 +830,9 @@ struct RepeatField: View {
     /// The count as typed, while it is being typed.
     private let typed = State<String?>(initialValue: nil)
     @FocusState private var typing: Bool
+    /// The solid ground of the chosen repeat, and of the chosen unit.
+    @Namespace private var choice
+    @Namespace private var unitChoice
 
     init(event: Binding<CountdownEvent>, now: Date, stored: CountdownEvent, brief: Bool = false) {
         _event = event
@@ -777,26 +851,39 @@ struct RepeatField: View {
         let isCustom = custom.wrappedValue && event.recurrence != nil
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                Chip(label: "Never", selected: event.recurrence == nil) {
-                    custom.wrappedValue = false
-                    choose(nil)
-                }
-                ForEach(Self.presets, id: \.label) { preset in
-                    Chip(label: preset.label, selected: !isCustom && event.recurrence == preset.value) {
+                // Each choice is made in an animation of its own, so the rows
+                // under this one, in the window and in the sheet, move with
+                // the lines that come and go here.
+                Chip(label: "Never", selected: event.recurrence == nil, slide: choice) {
+                    withAnimation(Motion.quick) {
                         custom.wrappedValue = false
-                        choose(preset.value)
+                        choose(nil)
                     }
                 }
-                Chip(label: "Custom", selected: isCustom) {
-                    custom.wrappedValue = true
-                    // Starts from the repeat it has, or from a fortnight.
-                    if event.recurrence == nil { choose(Recurrence(every: 2, unit: .week)) }
+                ForEach(Self.presets, id: \.label) { preset in
+                    Chip(
+                        label: preset.label, selected: !isCustom && event.recurrence == preset.value,
+                        slide: choice
+                    ) {
+                        withAnimation(Motion.quick) {
+                            custom.wrappedValue = false
+                            choose(preset.value)
+                        }
+                    }
+                }
+                Chip(label: "Custom", selected: isCustom, slide: choice) {
+                    withAnimation(Motion.quick) {
+                        custom.wrappedValue = true
+                        // Starts from the repeat it has, or from a fortnight.
+                        if event.recurrence == nil { choose(Recurrence(every: 2, unit: .week)) }
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Repeat")
             if isCustom, let recurrence = event.recurrence {
                 interval(recurrence)
+                    .transition(.opacity.combined(with: .offset(y: -6)))
             }
             if !(brief && event.recurrence == nil) {
                 Text(caption)
@@ -805,8 +892,8 @@ struct RepeatField: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .animation(.snappy(duration: 0.2), value: event.recurrence)
-        .animation(.snappy(duration: 0.2), value: isCustom)
+        .animation(Motion.quick, value: event.recurrence)
+        .animation(Motion.quick, value: isCustom)
     }
 
     /// Sets the repeat, in one write. A repeat turned on in this visit is a
@@ -879,7 +966,7 @@ struct RepeatField: View {
             ForEach(Recurrence.Unit.allCases) { unit in
                 Chip(
                     label: unit.name(for: recurrence.count),
-                    selected: recurrence.unit == unit
+                    selected: recurrence.unit == unit, slide: unitChoice
                 ) { choose(Recurrence(every: recurrence.count, unit: unit)) }
             }
         }
@@ -901,9 +988,10 @@ struct RepeatField: View {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
                 .frame(width: 22, height: 28)
+                .ground(Rectangle(), rest: 0)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy(scale: 0.85, disabled: 1))
         .foregroundStyle(.secondary)
         .opacity(possible ? 1 : 0.35)
         .disabled(!possible)
@@ -965,15 +1053,18 @@ struct DateButton: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .fixedSize()
+                    // The parts of the date that changed roll over.
+                    // A later date rolls up, an earlier one down.
+                    .contentTransition(.numericText(value: date.timeIntervalSinceReferenceDate))
+                    .animation(Motion.quick, value: date)
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(Color.primary.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .ground(RoundedRectangle(cornerRadius: 8, style: .continuous), rest: open.wrappedValue ? 0.13 : 0.06)
             .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy())
         .help("Change the \(label.lowercased())")
         .accessibilityLabel(label)
         .accessibilityValue(date.formatted(date: .long, time: .omitted))
@@ -989,36 +1080,49 @@ struct DateButton: View {
 struct StylePicker: View {
     @Binding var event: CountdownEvent
     let now: Date
+    /// The frame round the chosen style, which slides from one to the next.
+    @Namespace private var frame
 
     var body: some View {
+        let ring = RoundedRectangle(cornerRadius: 12, style: .continuous)
         HStack(spacing: 8) {
             ForEach(CardStyle.allCases) { style in
                 let selected = event.style == style
                 Button {
                     event.style = style
                 } label: {
-                    VStack(spacing: 6) {
-                        StyleGlyph(event: event, style: style, now: now)
-                            .frame(width: 86, height: 52)
-                            .background(event.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .hairline(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .padding(3)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(Color.primary, lineWidth: selected ? 2 : 0))
-                        Text(style.label)
-                            .font(selected ? Face.title(11.5) : Face.text(11.5))
-                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    Hovering { hovered in
+                        VStack(spacing: 6) {
+                            StyleGlyph(event: event, style: style, now: now)
+                                .frame(width: 86, height: 52)
+                                .background(event.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .hairline(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .padding(3)
+                                .overlay {
+                                    if selected {
+                                        ring.strokeBorder(Color.primary, lineWidth: 2)
+                                            .matchedGeometryEffect(id: "chosen", in: frame)
+                                    }
+                                }
+                                .overlay(
+                                    ring.strokeBorder(Color.primary.opacity(hovered && !selected ? 0.22 : 0), lineWidth: 2)
+                                        .animation(Motion.hover, value: hovered))
+                            Text(style.label)
+                                .font(selected ? Face.title(11.5) : Face.text(11.5))
+                                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy(scale: 0.97))
                 .accessibilityLabel("\(style.label) style")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .animation(.snappy(duration: 0.2), value: event.style)
+        .animation(Motion.quick, value: event.style)
+        // A new colour washes over the card, its tile and these together.
+        .animation(Motion.settle, value: event.colorHex)
     }
 }
 
@@ -1034,29 +1138,11 @@ struct StyleGlyph: View {
         ZStack {
             switch style {
             case .bar:
-                let count = 16
-                let filled = Int((progress * Double(count)).rounded(.down))
-                HStack(spacing: 2) {
-                    ForEach(0..<count, id: \.self) { index in
-                        Rectangle().opacity(index < filled ? 1 : 0.28)
-                    }
-                }
-                .frame(height: 22)
-                .padding(.horizontal, 10)
+                SlatRow(count: 16, progress: progress)
+                    .frame(height: 22)
+                    .padding(.horizontal, 10)
             case .dots:
-                let columns = 9, rows = 3
-                let filled = Int((progress * Double(columns * rows)).rounded())
-                VStack(spacing: 2) {
-                    ForEach(0..<rows, id: \.self) { row in
-                        HStack(spacing: 2) {
-                            ForEach(0..<columns, id: \.self) { column in
-                                Rectangle()
-                                    .opacity(row * columns + column < filled ? 1 : 0.28)
-                                    .frame(width: 6, height: 6)
-                            }
-                        }
-                    }
-                }
+                DotGrid(columns: 9, rows: 3, progress: progress, side: 6)
             case .gradient:
                 GeometryReader { geo in
                     HStack(spacing: 0) {
@@ -1106,20 +1192,25 @@ struct SwatchPicker: View {
                 Button {
                     colorHex = stock.hex
                 } label: {
-                    Circle()
-                        .fill(Color(hex: stock.hex))
-                        .frame(width: 22, height: 22)
-                        .hairline(Circle())
-                        .overlay {
-                            if selected {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 10, weight: .heavy))
-                                    .foregroundStyle(Self.isLight(stock.hex) ? Stock.ink : .white)
+                    Hovering { hovered in
+                        Circle()
+                            .fill(Color(hex: stock.hex))
+                            .frame(width: 22, height: 22)
+                            .hairline(Circle())
+                            .overlay {
+                                if selected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 10, weight: .heavy))
+                                        .foregroundStyle(Self.isLight(stock.hex) ? Stock.ink : .white)
+                                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                                }
                             }
-                        }
-                        .contentShape(Circle())
+                            // Grows a little under the pointer, like a paint chip picked up.
+                            .animation(Motion.hover) { $0.scaleEffect(hovered && !Motion.still ? 1.14 : 1) }
+                            .contentShape(Circle())
+                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy(scale: 0.88))
                 .help(stock.name)
                 .accessibilityLabel(stock.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1133,6 +1224,7 @@ struct SwatchPicker: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 6)
         }
+        .animation(Motion.quick, value: name)
     }
 
     private var name: String {
@@ -1186,7 +1278,8 @@ struct IconPicker: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(selected ? event.onSurface : Color.primary.opacity(0.75))
                         .frame(width: 36, height: 30)
-                        .background(selected ? event.surface : Color.primary.opacity(0.05))
+                        .background { if selected { event.surface } }
+                        .ground(Rectangle(), rest: 0.05)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1194,13 +1287,15 @@ struct IconPicker: View {
                         .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy(scale: 0.9))
                 .help(item.name)
                 .accessibilityLabel(item.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .fixedSize()
+        .animation(Motion.quick, value: event.symbol)
+        .animation(Motion.settle, value: event.colorHex)
     }
 }
 
@@ -1239,6 +1334,7 @@ struct NewEventSheet: View {
                     quick("1 month", DateComponents(month: 1))
                     quick("3 months", DateComponents(month: 3))
                 }
+                .animation(Motion.quick, value: event.end)
                 Text("The countdown starts now. You can change the start, style and colour afterwards.")
                     .font(Face.text(11.5))
                     .foregroundStyle(.secondary)
