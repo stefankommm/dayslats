@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 // MARK: Design tokens
 //
@@ -112,9 +113,16 @@ struct EventCard: View {
     let now: Date
     /// True for the medium (wide) widget size.
     var wide = false
+    /// False in a widget whose surface macOS has taken away, as it does when
+    /// it fades the desktop's widgets behind a window or tints them.
+    var hasSurface = true
 
     private var progress: Double { event.progress(at: now) }
-    private var ink: Color { event.onSurface }
+    /// The type colour. Without the surface, type picked to read on it could
+    /// be dark on a dark ground, so the system's own colour takes over.
+    private var ink: AnyShapeStyle {
+        hasSurface ? AnyShapeStyle(event.onSurface) : AnyShapeStyle(.primary)
+    }
     private var headlineText: (value: String, unit: String) { event.headline(at: now) }
 
     var body: some View {
@@ -162,6 +170,8 @@ struct EventCard: View {
             .minimumScaleFactor(0.5)
             // DIN Condensed carries deep descender space below its numerals.
             .padding(.bottom, tailed ? 0 : -size * 0.2)
+            // The part a tinted widget shows in the user's tint.
+            .widgetAccentable()
     }
 
     /// "days left". Nothing at all when there is no unit to show.
@@ -226,8 +236,24 @@ struct EventCard: View {
         }
     }
 
-    private var fillBody: some View {
-        numeralRow(size: 92)
+    /// The surface is this style's progress bar. Without a surface, the card
+    /// draws a bar of its own, so the progress is not lost.
+    @ViewBuilder private var fillBody: some View {
+        if hasSurface {
+            numeralRow(size: 92)
+        } else {
+            VStack(alignment: .leading, spacing: 9) {
+                numeralRow(size: 68)
+                Rectangle()
+                    .opacity(0.28)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { geo in
+                            Rectangle().frame(width: geo.size.width * progress)
+                        }
+                    }
+                    .frame(height: 24)
+            }
+        }
     }
 
     private var dialBody: some View {
@@ -266,8 +292,14 @@ struct EventStrip: View {
     let event: CountdownEvent
     let now: Date
 
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
     var body: some View {
         let h = event.headline(at: now)
+        // A faded or tinted widget is drawn in one colour, where a solid strip
+        // and the type on it would run together. The strip is thinned out to
+        // a tint of the system's colour, and the type takes that colour whole.
+        let flat = renderingMode != .fullColor
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: event.symbol)
                 .font(.system(size: 11, weight: .bold))
@@ -295,15 +327,23 @@ struct EventStrip: View {
                     .fixedSize()
             }
         }
-        .foregroundStyle(event.onSurface)
+        .foregroundStyle(flat ? AnyShapeStyle(.primary) : AnyShapeStyle(event.onSurface))
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 34)
         .background {
             GeometryReader { geo in
+                let progress = event.progress(at: now)
                 ZStack(alignment: .trailing) {
-                    event.surface
-                    event.remainderTint
-                        .frame(width: geo.size.width * (1 - event.progress(at: now)))
+                    if flat {
+                        Color.primary.opacity(0.12)
+                        Color.primary.opacity(0.18)
+                            .frame(width: geo.size.width * progress)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        event.surface
+                        event.remainderTint
+                            .frame(width: geo.size.width * (1 - progress))
+                    }
                 }
             }
         }
