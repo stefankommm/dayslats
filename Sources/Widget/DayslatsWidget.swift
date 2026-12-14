@@ -114,11 +114,16 @@ struct ListView: View {
             if events.isEmpty {
                 EmptyHint(text: "Add an event in Dayslats")
             } else {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(events) { event in
-                        // A click on a row opens the app on that event.
+                        // A click on a row opens the app on that event. The
+                        // gap between two rows is part of the rows either
+                        // side of it: a click there used to open the app on
+                        // nothing in particular.
                         Link(destination: event.link) {
                             EventStrip(event: event, now: entry.date)
+                                .padding(.vertical, 3)
+                                .contentShape(Rectangle())
                         }
                     }
                     // Says so when the list is longer than the widget.
@@ -129,9 +134,12 @@ struct ListView: View {
                             .font(Face.text(10))
                             .foregroundStyle(.secondary)
                             .padding(.leading, 2)
+                            .padding(.top, 3)
                     }
                     Spacer(minLength: 0)
                 }
+                // The rows stand where they stood before their gaps were theirs.
+                .padding(.vertical, -3)
             }
         }
         .containerBackground(.fill.tertiary, for: .widget)
@@ -164,10 +172,7 @@ struct NextUpWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "local.dayslats.next", provider: DayslatsProvider()) { entry in
             SingleEventView(
-                // Already on their current rounds. Current through the end
-                // day, so an event due today is still the one shown.
-                event: entry.events.lazy.filter { !$0.isFinished(at: entry.date) }
-                    .min { $0.end < $1.end },
+                event: EventStore.nextUp(entry.events, at: entry.date),
                 date: entry.date,
                 hint: "Nothing coming up.\nAdd an event in Dayslats")
         }

@@ -405,6 +405,17 @@ enum EventStore {
         }
     }
 
+    /// The event the Next up widget shows: the one that ends soonest, of
+    /// those still counting down. A one-off that ended earlier today reads
+    /// "Done today", and gives way to anything still to come; it is shown
+    /// only while nothing else is current. A repeating event due today reads
+    /// "Today" and keeps its place: that day is what its wait was for.
+    static func nextUp(_ events: [CountdownEvent], at now: Date) -> CountdownEvent? {
+        let current = events.lazy.map { $0.resolved(at: now) }.filter { !$0.isFinished(at: now) }
+        return current.filter { $0.recurrence != nil || !$0.isOver(at: now) }.min { $0.end < $1.end }
+            ?? current.min { $0.end < $1.end }
+    }
+
     static var sample: CountdownEvent {
         let cal = Calendar.current
         let year = cal.component(.year, from: Date())

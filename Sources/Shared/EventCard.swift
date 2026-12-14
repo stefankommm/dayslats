@@ -342,21 +342,27 @@ struct EventCard: View {
         }
     }
 
+    /// The wide dial has the ring where the other wide cards have their
+    /// facts. So the end date goes on the line under the number, after the
+    /// unit, where a three-digit count and a date with its year do not have
+    /// to share the width, and the ring says what its percentage is of.
     private var dialBody: some View {
         HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
                 numeral(wide ? 80 : 60)
-                unit.padding(.top, 4)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    unit
+                    if wide {
+                        if !headlineText.unit.isEmpty { Text(verbatim: "·").font(Face.text(12)) }
+                        Text(event.endLabel(at: now))
+                            .font(Face.title(12))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.top, 4)
             }
             Spacer(minLength: 6)
-            if wide {
-                Text(event.endLabel(at: now))
-                    .font(Face.title(13))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.trailing, 12)
-            }
             ZStack {
                 Circle().stroke(lineWidth: 11).opacity(0.28)
                 Circle()
@@ -364,9 +370,14 @@ struct EventCard: View {
                     .stroke(style: StrokeStyle(lineWidth: 11, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
                 if wide {
-                    Text(percentText)
-                        .font(Face.title(15))
-                        .contentTransition(.numericText(value: progress))
+                    VStack(spacing: -1) {
+                        Text(percentText)
+                            .font(Face.title(15))
+                            .contentTransition(.numericText(value: progress))
+                        Text("gone")
+                            .font(Face.text(10.5))
+                    }
+                    .lineLimit(1)
                 }
             }
             .padding(5.5)
