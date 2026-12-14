@@ -1383,7 +1383,7 @@ struct StylePicker: View {
 
 /// Makes a row or grid of choices one stop for the Tab key. The arrow keys
 /// then move the choice, as they do in a system segmented control, and a ring
-/// shows that they will.
+/// shows that they will. The ring is for the keyboard only.
 private struct ArrowChoice: ViewModifier {
     let count: Int
     /// How many to a row, for up and down. Nil for a single row.
@@ -1403,7 +1403,9 @@ private struct ArrowChoice: ViewModifier {
                     .strokeBorder(Color.accentColor.opacity(focused ? (strong ? 1 : 0.85) : 0), lineWidth: 2.5)
                     .animation(Motion.hover, value: focused))
             .padding(-5)
-            .focusable()
+            // Only the keyboard brings focus here, as with a system segmented
+            // control: a click on a tile inside must not ring the whole row.
+            .focusable(interactions: .activate)
             .focusEffectDisabled()
             .focused($focused)
             .onKeyPress(.leftArrow) { step(direction == .rightToLeft ? 1 : -1) }
