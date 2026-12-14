@@ -85,11 +85,12 @@ step needs `python3`.
 2. Give it a name and an end date, then press **Add Event**.
 3. Pick a style, a colour and an icon. The small and medium widgets at the top
    of the window redraw as you go, so what you see is what lands on the desktop.
-4. Press **Set Up Widget**. Dayslats assigns the event to a numbered slot, say
-   Slot 1, and shows the three steps that follow.
+4. Your first event is given a widget as you add it. For any other, press
+   **Set Up Widget**. Either way Dayslats assigns the event to a numbered slot
+   and shows the three steps that follow, with that number in them.
 5. Right-click the desktop, choose **Edit Widgets** and search for **Dayslats**.
-6. Drag the **Slot 1** widget onto the desktop. Back in Dayslats, a green tick
-   says the widget is showing your event.
+6. Drag the widget named for that slot, say **Slot 1**, onto the desktop. In
+   Dayslats, a green tick says the widget is showing your event.
 
 More on slots and the other widgets is under [Widgets](#widgets).
 
@@ -160,7 +161,7 @@ showing.
 
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
-To show an event in a different slot widget, use **Change**; **Unassign** takes
+To show an event in a different slot widget, use **Change Slot**; **Unassign** takes
 it off its widget. The **Next up** and **All events** widgets fill themselves
 in and need no setup.
 

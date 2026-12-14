@@ -90,7 +90,7 @@ struct SettingsView: View {
                 .accessibilityLabel("Appearance")
                 caption("How the Dayslats window looks. Widgets always follow your Mac.")
             }
-            row("New events") {
+            row("Default style") {
                 StylePicker(event: sample, now: Self.sampleNow)
                 caption("The style a new event starts in. Every event can still have its own.")
             }

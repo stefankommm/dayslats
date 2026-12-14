@@ -81,6 +81,7 @@ final class AppModel: ObservableObject {
     private var saveFailed = false
 
     private var timer: Timer?
+    private var placementWatch: Timer?
 
     init() {
         var loaded: [CountdownEvent] = []
@@ -187,10 +188,19 @@ final class AppModel: ObservableObject {
             // view and on coming back to the app, not every minute.
             // The placements too: a widget dragged out beside the open
             // window gets its tick without a click on the app.
-            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
-                self?.now = Date()
-                self?.refreshPlacements()
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.now = Date() }
+            // While a slot waits for its widget, look for it every few
+            // seconds: dragged out beside the open window, it gets its tick
+            // without a click on the app.
+            let watch = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
+                guard let self, self.events.contains(where: { event in
+                    event.slot.map { !self.placedSlots.contains($0) } ?? false
+                }) else { return }
+                self.refreshPlacements()
             }
+            watch.tolerance = 1
+            RunLoop.main.add(watch, forMode: .common)
+            placementWatch = watch
             // Lets macOS fire it together with other timers instead of waking for this one.
             timer.tolerance = 5
             RunLoop.main.add(timer, forMode: .common)
@@ -198,6 +208,8 @@ final class AppModel: ObservableObject {
         } else if !onShow, timer != nil {
             timer?.invalidate()
             timer = nil
+            placementWatch?.invalidate()
+            placementWatch = nil
         }
     }
 

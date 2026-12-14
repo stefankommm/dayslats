@@ -835,8 +835,15 @@ struct DesktopDock: View {
             } else {
                 // Every slot is taken: ask which event to take off its widget.
                 // The dots, as in the Event menu: this one asks before it acts.
-                Button("Set Up Widget…") { picking.wrappedValue = true }
-                    .buttonStyle(.borderedProminent)
+                Group {
+                    if finished {
+                        Button("Set Up Widget…") { picking.wrappedValue = true }
+                            .buttonStyle(.bordered)
+                    } else {
+                        Button("Set Up Widget…") { picking.wrappedValue = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
                     .controlSize(.large)
                     .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
                         picker("Choose a slot")
@@ -870,7 +877,7 @@ struct DesktopDock: View {
         guard let free = model.firstFreeSlot else {
             return "All four slots have an event. Choose one to give to this event instead."
         }
-        return "Assigns it to **Slot \(free)**, one of four widgets you place from the macOS widget gallery. The **Next up** and **All events** widgets need no setup."
+        return "Gives it a widget of its own: **Slot \(free)**, one of four. You get the steps to place it next."
     }
 
     private func pinned(_ slot: Int) -> some View {
@@ -900,7 +907,7 @@ struct DesktopDock: View {
                     .padding(.leading, 2)
                 }
                 Spacer(minLength: 8)
-                DockButton(label: "Change", chevron: true, held: picking.wrappedValue) { picking.wrappedValue = true }
+                DockButton(label: "Change Slot", chevron: true, held: picking.wrappedValue) { picking.wrappedValue = true }
                     .help("Assign this event to a different slot")
                     .accessibilityLabel("Change slot")
                     .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
@@ -935,11 +942,20 @@ struct DesktopDock: View {
             }
             if !placed {
                 // The steps end outside the app: say what to look for back here.
-                Text("Once the widget is placed, a green tick shows here.")
+                // A second widget is not the only way: one that is out
+                // already can show this event instead.
+                Text(placedHint)
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(Face.text(11.5))
                     .foregroundStyle(Color.quiet)
             }
         }
+    }
+
+    private var placedHint: LocalizedStringKey {
+        model.placedSlots.isEmpty
+            ? "Once the widget is placed, a green tick shows here."
+            : "Once the widget is placed, a green tick shows here. Or use **Change Slot** to show it in a widget you have already placed."
     }
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
@@ -1262,6 +1278,12 @@ struct RepeatField: View {
     }
 
     private var caption: String {
+        // What is typed is not a count a repeat can have, so the one before
+        // it is still in use: say so here, where the dates would be.
+        if let recurrence = event.recurrence, let text = typed.wrappedValue,
+            !(Int(text).map { (recurrence.least...Recurrence.longest).contains($0) } ?? false) {
+            return String(localized: "Type a number from \(recurrence.least) to \(Recurrence.longest). Until then it stays every \(recurrence.count).")
+        }
         guard event.recurrence != nil else {
             guard event.isOver(at: now) else {
                 return "Counts down once. After the end date it moves to Finished."
@@ -1681,7 +1703,7 @@ struct NewEventSheet: View {
                         Text("Give it a desktop widget")
                             .font(Face.title(13))
                         Text(event.slot == nil
-                            ? "No widget for now. You can set one up later."
+                            ? "No widget of its own for now. You can set one up later."
                             : model.placedSlots.contains(slot)
                                 ? "Your Slot \(slot) widget is empty and will show it straight away."
                                 : "Assigns it to Slot \(slot). You get the steps to place that widget next.")

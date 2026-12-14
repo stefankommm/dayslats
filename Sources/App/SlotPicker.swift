@@ -97,12 +97,13 @@ struct SlotPicker: View {
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: 8)
-                if current {
-                    // The dock's green tick once the widget is out to show it;
-                    // until then a grey outlined one, since nothing is showing
-                    // yet. An empty ring read as "not chosen".
+                if occupant != nil {
+                    // The shelf's marks, on every slot that holds an event: a
+                    // green tick where the widget is out and showing it, so a
+                    // choice that changes the desktop at once can be told
+                    // from one that does not; a dashed ring until then.
                     let placed = model.placedSlots.contains(slot)
-                    Image(systemName: placed ? "checkmark.circle.fill" : "checkmark.circle")
+                    Image(systemName: placed ? "checkmark.circle.fill" : "circle.dashed")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(placed ? Color.green : Color.primary.opacity(0.45))
                 }
@@ -139,16 +140,18 @@ struct SlotPicker: View {
     private func caption(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
         // The widget shelf's words: an event is assigned, a widget is placed.
-        if current { return placed ? "Showing" : "Assigned · not placed" }
+        if current { return placed ? "Showing" : "Assigned · Not placed" }
         if let occupant { return "Replaces \(occupant.displayTitle)" }
-        return placed ? "Unassigned · placed" : "Unassigned · not placed"
+        return placed ? "Empty · Placed" : "Empty · Not placed"
     }
 
     private func spoken(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
         if current { return placed ? "showing this event now" : "this event is assigned here, widget not placed yet" }
-        if let occupant { return "replaces \(occupant.displayTitle)" }
-        return placed ? "unassigned, widget placed" : "unassigned, widget not placed yet"
+        if let occupant {
+            return "replaces \(occupant.displayTitle), " + (placed ? "which its widget is showing now" : "widget not placed yet")
+        }
+        return placed ? "empty, widget placed" : "empty, widget not placed yet"
     }
 
     // MARK: Choosing

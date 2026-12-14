@@ -58,7 +58,7 @@ struct WidgetShelf: View {
             .accessibilityValue(open ? Text("Expanded") : Text("Collapsed"))
             if open {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("A slot widget shows the one event you assign to it, once you place it on your desktop or in Notification Centre.")
+                    Text("A slot widget shows the one event you assign to it. **Next up** and **All events**, in the same widget gallery, need no slot.")
                         .font(Face.text(11))
                         .foregroundStyle(Color.quiet)
                         .fixedSize(horizontal: false, vertical: true)
@@ -129,7 +129,7 @@ private struct ShelfRow: View {
             HStack(spacing: 9) {
                 SlotTile(occupant: occupant, side: 26, fillable: candidate != nil)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(offer ?? occupant?.displayTitle ?? "No event")
+                    Text(offer ?? occupant?.displayTitle ?? String(localized: "Empty"))
                         .font(occupant == nil ? Face.text(12) : Face.title(12))
                         .foregroundStyle(occupant == nil && offer == nil ? Color.quiet : Color.primary)
                         .lineLimit(1)
@@ -167,7 +167,7 @@ private struct ShelfRow: View {
         .onHover { hovered.wrappedValue = $0 }
         .help(help)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Slot \(slot), \(occupant?.displayTitle ?? "no event"), \(status.lowercased())")
+        .accessibilityLabel("Slot \(slot), \(occupant?.displayTitle ?? "empty"), \(status.lowercased())")
         .accessibilityHint(hint)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -188,7 +188,7 @@ private struct ShelfRow: View {
     }
 
     /// The widget's side of it, after "Slot N": the line above already says
-    /// which event is assigned, or "No event". Short, so that it is not cut
+    /// which event is assigned, or "Empty". Short, so that it is not cut
     /// off in the narrowest sidebar beside the tick.
     private var status: String {
         switch (occupant != nil, placed) {
@@ -214,8 +214,8 @@ private struct ShelfRow: View {
                 : String(localized: "Assign \(candidate.displayTitle) to Slot \(slot). You get the steps to place it next.")
         }
         return placed
-            ? String(localized: "Your Slot \(slot) widget is placed but unassigned. Select an event to show it here.")
-            : String(localized: "Slot \(slot) is unassigned. Select an event to assign it.")
+            ? String(localized: "Your Slot \(slot) widget is placed but empty. Select an event to show it here.")
+            : String(localized: "Slot \(slot) is empty. Select an event to assign it.")
     }
 }
 
