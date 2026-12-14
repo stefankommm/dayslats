@@ -18,6 +18,7 @@ struct WidgetShelf: View {
     // Written without the @State attribute: its macro needs full Xcode to compile.
     /// The same, for this window alone: demo events leave no settings behind.
     private let chosen = State<Bool?>(initialValue: nil)
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         // The selected event: an empty slot can take it, whether or not it
@@ -40,8 +41,9 @@ struct WidgetShelf: View {
                     Image(systemName: "chevron.forward")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(Color.quiet)
-                        // Turns the way the language reads, then down.
-                        .rotationEffect(.degrees(open ? 90 : 0))
+                        // Points the way the language reads, then turns down:
+                        // clockwise from right, the other way from left.
+                        .rotationEffect(.degrees(open ? (direction == .rightToLeft ? -90 : 90) : 0))
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 8)

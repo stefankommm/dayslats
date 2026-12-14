@@ -519,7 +519,8 @@ struct EventCommands: Commands {
         }
         CommandMenu("Event") {
             let event = model.selectedEvent
-            let idle = event == nil || model.draft != nil
+            // Not while the New Event sheet or the delete dialog is up.
+            let idle = event == nil || model.draft != nil || model.pendingDelete != nil
             Button("Rename") { model.renameRequests += 1 }
                 .disabled(idle)
             Button("Duplicate") { if let event { model.duplicate(event.id) } }
