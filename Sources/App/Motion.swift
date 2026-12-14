@@ -18,6 +18,8 @@ enum Motion {
     static var settle: Animation? { still ? nil : .snappy(duration: 0.32) }
     /// A card's slats filling up to today when the card comes on show.
     static var sweep: Animation? { still ? nil : .smooth(duration: 0.7).delay(0.1) }
+    /// A button giving under the click. Its scale is held at 1 when `still`.
+    static let press = Animation.snappy(duration: 0.16)
     /// A fill fading in under the pointer. No movement, so it always runs.
     static let hover = Animation.easeOut(duration: 0.12)
 }
@@ -43,7 +45,7 @@ struct Springy: ButtonStyle {
                 .opacity(enabled ? 1 : disabled)
                 // Only the give is animated here. What the click changes
                 // inside the label keeps its own timing.
-                .animation(.snappy(duration: 0.16)) {
+                .animation(Motion.press) {
                     $0.scaleEffect(configuration.isPressed && !Motion.still ? scale : 1)
                 }
         }
