@@ -126,7 +126,7 @@ struct NextUpWidget: Widget {
         StaticConfiguration(kind: "local.dayslats.next", provider: DayslatsProvider()) { entry in
             SingleEventView(
                 event: EventStore.sorted(entry.events, at: entry.date)
-                    .first { !$0.isOver(at: entry.date) },
+                    .first { !$0.isFinished(at: entry.date) },
                 date: entry.date,
                 hint: "Nothing coming up.\nAdd an event in Dayslats")
         }

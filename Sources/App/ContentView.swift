@@ -112,8 +112,8 @@ struct Sidebar: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let upcoming = model.sortedEvents.filter { !$0.isOver(at: model.now) }
-        let finished = model.sortedEvents.filter { $0.isOver(at: model.now) }
+        let upcoming = model.sortedEvents.filter { !$0.isFinished(at: model.now) }
+        let finished = model.sortedEvents.filter { $0.isFinished(at: model.now) }
 
         VStack(spacing: 0) {
             // Shares its row with the window's traffic lights.
@@ -210,7 +210,7 @@ struct SidebarRow: View {
 
     var body: some View {
         let h = event.headline(at: now)
-        let over = event.isOver(at: now)
+        let finished = event.isFinished(at: now)
         HStack(spacing: 10) {
             Image(systemName: event.symbol)
                 .font(.system(size: 13, weight: .bold))
@@ -219,7 +219,7 @@ struct SidebarRow: View {
                 .background(event.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .opacity(over ? 0.55 : 1)
+                .opacity(finished ? 0.55 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.displayTitle)
                     .font(Face.title(13))
@@ -236,10 +236,15 @@ struct SidebarRow: View {
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.label.lowercased())" } ?? subtitle)
+                .help(event.recurrence.map { "Repeats \($0.label.lowercased())" } ?? "")
             }
             Spacer(minLength: 6)
-            if over {
-                Text(h.value == "Done" ? "Done" : "\(h.value)d ago")
+            if Int(h.value) == nil {
+                // The end day itself: "Done", or "Today" for a repeating event.
+                Text(h.value)
+                    .font(Face.title(12))
+            } else if finished {
+                Text("\(h.value)d ago")
                     .font(Face.text(11))
                     .foregroundStyle(.secondary)
             } else {
@@ -293,7 +298,9 @@ struct Studio: View {
                     VStack(alignment: .leading, spacing: 18) {
                         row("Dates") { DateFields(event: $event) }
                         row("Repeat", alignment: .top, labelInset: 7) {
-                            RepeatField(event: $event, now: model.now)
+                            RepeatField(
+                                event: $event, now: model.now,
+                                stored: model.events.first { $0.id == event.id } ?? event)
                         }
                         row("Style", alignment: .top) { StylePicker(event: $event, now: model.now) }
                         row("Colour") { SwatchPicker(colorHex: $event.colorHex) }
@@ -660,6 +667,11 @@ struct Chip: View {
 struct RepeatField: View {
     @Binding var event: CountdownEvent
     let now: Date
+    /// The event as saved. A repeating event is shown on its current round,
+    /// but the rounds to come are counted from the dates it was given.
+    let stored: CountdownEvent
+    /// Leaves out the line about an event that does not repeat.
+    var brief = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -673,10 +685,12 @@ struct RepeatField: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Repeat")
-            Text(caption)
-                .font(Face.text(11.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !(brief && event.recurrence == nil) {
+                Text(caption)
+                    .font(Face.text(11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .animation(.snappy(duration: 0.2), value: event.recurrence)
     }
@@ -688,10 +702,10 @@ struct RepeatField: View {
             }
             let ended = Calendar.current.isDate(event.end, inSameDayAs: now)
                 ? "today" : event.end.formatted(date: .abbreviated, time: .omitted)
-            return "Ended \(ended). Choose Weekly, Monthly or Yearly to count down to the next one."
+            return "Ended \(ended). Choose how often it repeats to count down to the next one."
         }
         // The round after this one, which begins the day after this one ends.
-        let next = event.resolved(at: Calendar.current.dayAfter(event.end)).end
+        let next = stored.resolved(at: Calendar.current.dayAfter(event.end)).end
             .formatted(date: .abbreviated, time: .omitted)
         if event.isOver(at: now) { return "Starts over tomorrow and counts down to \(next)." }
         let end = event.end.formatted(date: .abbreviated, time: .omitted)
@@ -975,7 +989,7 @@ struct IconPicker: View {
 
 // MARK: New event
 
-/// Two questions, what and when, with the widget drawn live above them.
+/// Three questions, what, when and how often, with the widget drawn live above them.
 /// Nothing is saved until "Add Event".
 struct NewEventSheet: View {
     @EnvironmentObject private var model: AppModel
@@ -1017,7 +1031,7 @@ struct NewEventSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Does it repeat?")
                     .font(Face.title(13))
-                RepeatField(event: $event, now: model.now)
+                RepeatField(event: $event, now: model.now, stored: event, brief: true)
             }
 
             if let slot = model.draftSlotOffer {

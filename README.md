@@ -90,15 +90,15 @@ stay open and puts nothing in the menu bar.
 
 ### When a countdown ends
 
-On its end date a countdown reads **Done today**. After that it counts the days
-since, and moves to the **Finished** group at the bottom of the sidebar until
-you delete it.
+On its end date a countdown reads **Done today**. From the next day it counts
+the days since, and moves to the **Finished** group at the bottom of the
+sidebar until you delete it.
 
 For something that comes round again, set **Repeat** to Weekly, Monthly or
-Yearly, when you add the event or later. A repeating countdown stays on **Done**
-for its end day and starts over at midnight: the next round runs from the old
+Yearly, when you add the event or later. A repeating countdown reads **Today**
+on its end date and starts over at midnight: the next round runs from the old
 end date to the same day a week, month or year on. The line under the choices
-names both dates before you commit to anything.
+names both dates.
 
 | Light | Dark |
 | --- | --- |

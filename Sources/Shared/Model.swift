@@ -86,10 +86,16 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
 
     func isOver(at now: Date) -> Bool { now >= end }
 
+    /// True once the end day is over. Through that day the event still counts
+    /// as current: it is the day the wait was for. A repeating event, seen
+    /// through `resolved(at:)`, is never finished.
+    func isFinished(at now: Date) -> Bool { now >= Calendar.current.dayAfter(end) }
+
     /// The event as it stands at `now`. A repeating event that has ended is
     /// moved on to its current round: it starts where the last round ended and
-    /// ends one week, month or year later. It stays "Done" for the rest of its
-    /// end day and rolls over at midnight.
+    /// ends one week, month or year later. It reads "Today" through its end
+    /// day and rolls over at midnight. A start date moved to inside the round
+    /// that is running holds for that round.
     ///
     /// Nothing is written back. Every round is counted from the dates the event
     /// was given, so rent due on the 31st falls on 28 February and on 31 March
@@ -108,7 +114,7 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
         let last = round + 3
         while round < last, now >= cal.dayAfter(ending(round)) { round += 1 }
         var copy = self
-        copy.start = ending(round - 1)
+        copy.start = max(ending(round - 1), start)
         copy.end = ending(round)
         return copy
     }
@@ -120,7 +126,8 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
             [.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: end)).day ?? 0
 
         if now >= end {
-            if days == 0 { return ("Done", "today") }
+            // "Done" would be wrong for rent that is due, or a birthday.
+            if days == 0 { return recurrence == nil ? ("Done", "today") : ("Today", "") }
             return ("\(-days)", -days == 1 ? "day ago" : "days ago")
         }
         if days == 0 {
@@ -162,11 +169,11 @@ enum EventStore {
         try? data.write(to: fileURL, options: .atomic)
     }
 
-    /// Events as they stand at `now`: still to come first (soonest on top),
+    /// Events as they stand at `now`: current ones first (soonest on top),
     /// then finished ones.
     static func sorted(_ events: [CountdownEvent], at now: Date) -> [CountdownEvent] {
         events.map { $0.resolved(at: now) }.sorted { a, b in
-            let aOver = a.isOver(at: now), bOver = b.isOver(at: now)
+            let aOver = a.isFinished(at: now), bOver = b.isFinished(at: now)
             if aOver != bOver { return !aOver }
             return aOver ? a.end > b.end : a.end < b.end
         }
