@@ -620,6 +620,17 @@ struct Studio: View {
                     nameBefore.wrappedValue = editing ? event.title : nil
                     // A name typed after coming back to the field is a new step for Undo.
                     if !editing { model.history.endBurst() }
+                    // The field's own Undo would change the text it shows
+                    // and not the event, which SwiftUI does not hear of, so
+                    // the name on show and the name saved would part. Without
+                    // it, ⌘Z goes on to the window's Undo of the events. The
+                    // editor is shared and set up again for each field.
+                    if editing {
+                        DispatchQueue.main.async {
+                            guard nameFocused else { return }
+                            (NSApp.keyWindow?.firstResponder as? NSTextView)?.allowsUndo = false
+                        }
+                    }
                 }
                 // Event > Rename, Return in the list, Rename in a row's menu.
                 .onChange(of: model.renameRequests) { _, _ in nameFocused = true }

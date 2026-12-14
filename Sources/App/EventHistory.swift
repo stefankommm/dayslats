@@ -17,8 +17,13 @@ final class EventHistory {
     /// Puts a list back. Given the list it replaces too, to show what changed.
     private let write: (_ events: [CountdownEvent], _ replacing: [CountdownEvent]) -> Void
     /// The last edit that can take more of the same into its step: a name
-    /// being typed, a colour being dragged.
-    private var lastEdit: (key: String, at: Date)?
+    /// being typed, a colour being dragged. With the events as they were
+    /// before it, and the step's own target, so the step can be taken back.
+    private var lastEdit: (key: String, at: Date, from: [CountdownEvent], step: Step)?
+
+    /// What a step is registered on: one for each, so that one can be taken
+    /// off Undo without the others.
+    private final class Step {}
 
     /// How long after one edit the next of its kind still belongs to it.
     static let burst: TimeInterval = 1.5
@@ -35,18 +40,39 @@ final class EventHistory {
     func record(from old: [CountdownEvent], to new: [CountdownEvent], at now: Date = Date()) {
         guard old != new, let undoManager, !undoManager.isUndoing, !undoManager.isRedoing else { return }
         let (name, key) = Self.describe(from: old, to: new)
-        // More of the same within a moment is one step, not one per keystroke.
-        if let key, let last = lastEdit, last.key == key, now.timeIntervalSince(last.at) < Self.burst {
-            lastEdit = (key, now)
-            return
+        if let key, let last = lastEdit, last.key == key {
+            // Back where the step began, as when Escape puts a name back or a
+            // colour is dragged back to where it was: Undo would change
+            // nothing, so the step is taken off it.
+            if new == last.from {
+                undoManager.removeAllActions(withTarget: last.step)
+                lastEdit = nil
+                return
+            }
+            // More of the same within a moment is one step, not one per keystroke.
+            if now.timeIntervalSince(last.at) < Self.burst {
+                lastEdit?.at = now
+                return
+            }
         }
-        lastEdit = key.map { ($0, now) }
-        undoManager.registerUndo(withTarget: self) { $0.restore(old, named: name) }
+        let step = Step()
+        lastEdit = key.map { ($0, now, old, step) }
+        // The action holds on to its target, so the target lives as long as it.
+        undoManager.registerUndo(withTarget: step) { [weak self] _ in
+            withExtendedLifetime(step) { self?.restore(old, named: name) }
+        }
         undoManager.setActionName(name)
     }
 
     /// Forgets the burst in hand, so the next edit starts a step of its own.
     func endBurst() { lastEdit = nil }
+
+    /// Clears Undo and Redo of every step, for a list that has been replaced
+    /// by one read from the file.
+    func forget() {
+        lastEdit = nil
+        undoManager?.removeAllActions()
+    }
 
     private func restore(_ old: [CountdownEvent], named name: String) {
         let current = read()
