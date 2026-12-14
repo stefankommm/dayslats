@@ -25,7 +25,7 @@ widgets.
 - **Countdowns with progress.** Every event has a start and an end, so Dayslats
   shows both the days left and how much of the wait is already behind you.
 - **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
-  every week, month or year, so you add it once.
+  every week, month or year, or every so many days, so you add it once.
 - **Five card styles.** Slats, Grid, Fill, Dial and Numeral.
 - **Nine colours** named like paper stock, plus any custom colour.
 - **Desktop and Notification Centre widgets** in small, medium and large sizes.
@@ -95,9 +95,10 @@ the days since, and moves to the **Finished** group at the bottom of the
 sidebar until you delete it.
 
 For something that comes round again, set **Repeat** to Weekly, Monthly or
-Yearly, when you add the event or later. A repeating countdown reads **Today**
+Yearly, when you add the event or later. **Custom** takes any other rhythm:
+every 10 days, every 2 weeks, every 3 months. A repeating countdown reads **Today**
 on its end date and starts over at midnight: the next round runs from the old
-end date to the same day a week, month or year on. The line under the choices
+end date to the same day one repeat on. The line under the choices
 names both dates.
 
 | Light | Dark |

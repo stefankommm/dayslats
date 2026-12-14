@@ -228,7 +228,7 @@ struct SidebarRow: View {
                     if let recurrence = event.recurrence {
                         Image(systemName: "repeat")
                             .font(.system(size: 8.5, weight: .bold))
-                            .help("Repeats \(recurrence.label.lowercased())")
+                            .help("Repeats \(recurrence.phrase)")
                     }
                     Text(subtitle)
                         .font(Face.text(10.5))
@@ -236,7 +236,7 @@ struct SidebarRow: View {
                 }
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.label.lowercased())" } ?? subtitle)
+                .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.phrase)" } ?? subtitle)
             }
             Spacer(minLength: 6)
             if Int(h.value) == nil {
@@ -675,20 +675,50 @@ struct RepeatField: View {
     /// but the rounds to come are counted from the dates it was given.
     let stored: CountdownEvent
     /// Leaves out the line about an event that does not repeat.
-    var brief = false
+    let brief: Bool
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    /// True while Custom is the choice, which it can be with a repeat that
+    /// also has a name: every 1 week on the way to every 2.
+    private let custom: State<Bool>
+
+    init(event: Binding<CountdownEvent>, now: Date, stored: CountdownEvent, brief: Bool = false) {
+        _event = event
+        self.now = now
+        self.stored = stored
+        self.brief = brief
+        let repeats = event.wrappedValue.recurrence
+        custom = State(initialValue: repeats.map { !Recurrence.presets.contains($0) } ?? false)
+    }
+
+    private static let presets: [(label: String, value: Recurrence)] = [
+        ("Weekly", .weekly), ("Monthly", .monthly), ("Yearly", .yearly),
+    ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let isCustom = custom.wrappedValue && event.recurrence != nil
+        return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                Chip(label: "Never", selected: event.recurrence == nil) { event.recurrence = nil }
-                ForEach(Recurrence.allCases) { choice in
-                    Chip(label: choice.label, selected: event.recurrence == choice) {
-                        event.recurrence = choice
+                Chip(label: "Never", selected: event.recurrence == nil) {
+                    custom.wrappedValue = false
+                    event.recurrence = nil
+                }
+                ForEach(Self.presets, id: \.label) { preset in
+                    Chip(label: preset.label, selected: !isCustom && event.recurrence == preset.value) {
+                        custom.wrappedValue = false
+                        event.recurrence = preset.value
                     }
+                }
+                Chip(label: "Custom", selected: isCustom) {
+                    custom.wrappedValue = true
+                    // Starts from the repeat it has, or from a fortnight.
+                    if event.recurrence == nil { event.recurrence = Recurrence(every: 2, unit: .week) }
                 }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Repeat")
+            if isCustom, let recurrence = event.recurrence {
+                interval(recurrence)
+            }
             if !(brief && event.recurrence == nil) {
                 Text(caption)
                     .font(Face.text(11.5))
@@ -697,6 +727,55 @@ struct RepeatField: View {
             }
         }
         .animation(.snappy(duration: 0.2), value: event.recurrence)
+        .animation(.snappy(duration: 0.2), value: isCustom)
+    }
+
+    /// "Every [ 2 ] days weeks months years": a custom repeat, spelt out.
+    private func interval(_ recurrence: Recurrence) -> some View {
+        let count = Binding(
+            get: { recurrence.count },
+            set: { event.recurrence?.every = min(Recurrence.longest, max(1, $0)) })
+        return HStack(spacing: 6) {
+            Text("Every")
+                .font(Face.text(12))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 0) {
+                nudge("minus", "Fewer", by: -1, count: count)
+                TextField("Count", value: count, format: .number.grouping(.never))
+                    .textFieldStyle(.plain)
+                    .font(Face.title(12.5))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.center)
+                    .frame(width: 30)
+                    .accessibilityLabel("Every how many")
+                nudge("plus", "More", by: 1, count: count)
+            }
+            .frame(height: 28)
+            .background(Color.primary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            ForEach(Recurrence.Unit.allCases) { unit in
+                Chip(
+                    label: recurrence.count == 1 ? unit.rawValue : "\(unit.rawValue)s",
+                    selected: recurrence.unit == unit
+                ) { event.recurrence?.unit = unit }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Custom repeat")
+    }
+
+    private func nudge(_ symbol: String, _ label: String, by step: Int, count: Binding<Int>) -> some View {
+        Button {
+            count.wrappedValue += step
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .frame(width: 26, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(label)
     }
 
     private var caption: String {

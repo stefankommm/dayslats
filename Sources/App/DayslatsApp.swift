@@ -239,7 +239,7 @@ struct DayslatsApp: App {
                 .frame(minWidth: 860, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 880, height: 770)
+        .defaultSize(width: 880, height: 780)
         .commands { EventCommands(model: model) }
     }
 }
@@ -267,8 +267,9 @@ struct EventCommands: Commands {
 /// same demo events and stays open. Add `--select=N` to select the Nth event,
 /// `--new` to show the New Event sheet, `--calendar` to open the end date's
 /// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
-/// slots, `--placed` to act as if the Slot 1 widget were on the desktop or
-/// `--due` to make the repeating demo event due today. A
+/// slots, `--placed` to act as if the Slot 1 widget were on the desktop,
+/// `--due` to make the repeating demo event due today or `--custom` to have it
+/// repeat every two weeks. A
 /// popover is a window of its own: add `--screen` to take the picture off the
 /// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
@@ -329,7 +330,9 @@ enum Snapshot {
         var rent = make("Rent", "banknote.fill", "#D43A8C", .gradient, left: 0, span: 0)
         rent.end = first
         rent.start = cal.date(byAdding: .month, value: -1, to: first)!
-        rent.recurrence = .monthly
+        // `--custom` has it repeat every two weeks, to picture a custom repeat.
+        rent.recurrence = CommandLine.arguments.contains("--custom")
+            ? Recurrence(every: 2, unit: .week) : .monthly
         events.append(rent)
         // Thesis deadline first, as in the README's pictures.
         for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
