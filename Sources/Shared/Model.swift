@@ -99,6 +99,9 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// so files saved before repeating existed still load.
     var recurrence: Recurrence? = nil
 
+    /// What a click on this event's widget opens: the app, on this event.
+    var link: URL { URL(string: "dayslats://event/\(id.uuidString)")! }
+
     /// The name to show: never blank.
     var displayTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : title

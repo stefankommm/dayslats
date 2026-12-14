@@ -237,6 +237,15 @@ final class AppModel: ObservableObject {
         requestDelete(id)
     }
 
+    /// A click on a widget arrives as `dayslats://event/<id>`: show that event.
+    func open(_ url: URL) {
+        guard url.scheme == "dayslats", url.host == "event",
+            let id = UUID(uuidString: url.lastPathComponent),
+            events.contains(where: { $0.id == id })
+        else { return }
+        select(id)
+    }
+
     func select(_ id: CountdownEvent.ID?) {
         withAnimation(.snappy(duration: 0.3)) { selection = id }
     }
@@ -335,6 +344,7 @@ struct DayslatsApp: App {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 860, minHeight: 560)
+                .onOpenURL { model.open($0) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 880, height: 780)
