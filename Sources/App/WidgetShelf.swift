@@ -1,57 +1,94 @@
 import SwiftUI
 
-/// The four slot widgets at the foot of the sidebar, always in view: what each
-/// one holds, and whether its widget is out on the desktop to show it. Without
-/// it a slot is only met one event at a time, in that event's own set-up steps.
+/// The four slot widgets at the foot of the sidebar: what each one holds, and
+/// whether its widget is out to show it. Without it a slot is only met one
+/// event at a time, in that event's own set-up steps.
 ///
-/// Click a slot that holds an event to go to that event. While the selected
-/// event has no widget, an empty slot shows a plus: click it to put the event
-/// there.
+/// It opens and closes on its heading. Until that has been clicked it is
+/// closed while no slot is in use, so that someone with no slot widgets gets
+/// the room for the list, and open once one is.
+///
+/// Click a slot that holds an event to go to that event. An empty slot shows
+/// a plus while an event is selected: click it to put the event there, or to
+/// move it there from the slot it has.
 struct WidgetShelf: View {
     @EnvironmentObject private var model: AppModel
+    /// Open or closed as last left. Nil until the heading has been clicked.
+    @AppStorage("widgetShelfOpen") private var remembered: Bool?
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    /// The same, for this window alone: demo events leave no settings behind.
+    private let chosen = State<Bool?>(initialValue: nil)
 
     var body: some View {
-        let selected = model.events.first { $0.id == model.selection }
-        // The selected event, while it has no widget: an empty slot can take it.
-        let candidate = selected?.slot == nil ? selected : nil
+        // The selected event: an empty slot can take it, whether or not it
+        // has a slot already.
+        let candidate = model.events.first { $0.id == model.selection }
+        let inUse = model.events.contains { $0.slot != nil }
+        let open = chosen.wrappedValue ?? (Snapshot.isDemo ? nil : remembered) ?? inUse
 
         VStack(alignment: .leading, spacing: 0) {
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
                 .padding(.horizontal, 8)
-            Text("Widgets")
-                .font(Face.title(12))
-                .padding(.top, 12)
+            Button {
+                withAnimation(Motion.settle) { chosen.wrappedValue = !open }
+                if !Snapshot.isDemo { remembered = !open }
+            } label: {
+                HStack(spacing: 5) {
+                    Text("Widgets")
+                        .font(Face.title(12))
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Color.quiet)
+                        // Turns the way the language reads, then down.
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
                 .padding(.horizontal, 8)
-                .accessibilityAddTraits(.isHeader)
-            Text("A slot widget shows the one event you give it, once you add it to your desktop.")
-                .font(Face.text(11))
-                .foregroundStyle(Color.quiet)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
-                .padding(.bottom, 8)
-                .padding(.horizontal, 8)
-            VStack(spacing: 2) {
-                ForEach(1...CountdownEvent.slotCount, id: \.self) { slot in
-                    let occupant = model.occupant(of: slot)
-                    ShelfRow(
-                        slot: slot, occupant: occupant,
-                        placed: model.placedSlots.contains(slot),
-                        selected: occupant != nil && occupant?.id == model.selection,
-                        candidate: occupant == nil ? candidate : nil
-                    ) {
-                        if let occupant {
-                            model.select(occupant.id)
-                        } else if let candidate {
-                            model.assign(slot: slot, to: candidate.id)
+                .frame(height: 30)
+                .ground(RoundedRectangle(cornerRadius: 8, style: .continuous), rest: 0, lift: 0.05)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(Springy(scale: 0.985))
+            .padding(.top, 5)
+            .help(open ? "Hide the slot widgets" : "Show the four slot widgets and what each one holds")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(open ? Text("Expanded") : Text("Collapsed"))
+            if open {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("A slot widget shows the one event you assign to it, once you place it on your desktop or in Notification Centre.")
+                        .font(Face.text(11))
+                        .foregroundStyle(Color.quiet)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 8)
+                        .padding(.horizontal, 8)
+                    VStack(spacing: 2) {
+                        ForEach(1...CountdownEvent.slotCount, id: \.self) { slot in
+                            let occupant = model.occupant(of: slot)
+                            ShelfRow(
+                                slot: slot, occupant: occupant,
+                                placed: model.placedSlots.contains(slot),
+                                selected: occupant != nil && occupant?.id == model.selection,
+                                candidate: occupant == nil ? candidate : nil
+                            ) {
+                                if let occupant {
+                                    model.select(occupant.id)
+                                } else if let candidate {
+                                    // Through the model, as every slot change
+                                    // goes: one step for Edit > Undo.
+                                    model.assign(slot: slot, to: candidate.id)
+                                }
+                                // As a click in the list does: the arrow keys go back to it.
+                                model.sidebarFocusRequests += 1
+                            }
                         }
-                        // As a click in the list does: the arrow keys go back to it.
-                        model.sidebarFocusRequests += 1
                     }
                 }
+                .transition(.opacity)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.bottom, 10)
+        .padding(.bottom, open ? 10 : 5)
         // The timing of the widget panel in the studio, which changes with
         // the same click, and none at all under Reduce Motion.
         .animation(Motion.settle, value: model.events.map(\.slot))
@@ -77,9 +114,12 @@ private struct ShelfRow: View {
     private var acts: Bool { occupant != nil || candidate != nil }
     /// Under the pointer, an empty slot names the event a click would put in it.
     private var offer: String? {
+        guard hovered.wrappedValue, occupant == nil, let candidate else { return nil }
+        if candidate.slot != nil { return String(localized: "Move \(candidate.displayTitle) here") }
         // Only a widget that is out can show it straight away.
-        hovered.wrappedValue && occupant == nil
-            ? candidate.map { "\(placed ? "Show" : "Assign") \($0.displayTitle)" } : nil
+        return placed
+            ? String(localized: "Show \(candidate.displayTitle)")
+            : String(localized: "Assign \(candidate.displayTitle)")
     }
 
     var body: some View {
@@ -99,13 +139,13 @@ private struct ShelfRow: View {
                 Spacer(minLength: 4)
                 if occupant != nil {
                     // The slot picker's marks: a green tick once the widget is
-                    // out to show the event, an empty ring until then.
+                    // out to show the event, a grey outlined one until then.
                     if placed {
                         ShowingBadge()
                     } else {
-                        Image(systemName: "circle")
+                        Image(systemName: "checkmark.circle")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color.primary.opacity(0.4))
+                            .foregroundStyle(Color.primary.opacity(0.45))
                     }
                 }
             }
@@ -125,10 +165,7 @@ private struct ShelfRow: View {
         .help(help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Slot \(slot), \(occupant?.displayTitle ?? "no event"), \(status.lowercased())")
-        .accessibilityHint(
-            occupant != nil
-                ? "Opens this event"
-                : candidate.map { "\(placed ? "Shows" : "Puts") \($0.displayTitle) in this widget" } ?? "")
+        .accessibilityHint(hint)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -138,30 +175,45 @@ private struct ShelfRow: View {
         }
     }
 
+    private var hint: String {
+        if occupant != nil { return String(localized: "Opens this event") }
+        guard let candidate else { return "" }
+        if candidate.slot != nil { return String(localized: "Moves \(candidate.displayTitle) to this widget") }
+        return placed
+            ? String(localized: "Shows \(candidate.displayTitle) in this widget")
+            : String(localized: "Assigns \(candidate.displayTitle) to this widget")
+    }
+
+    /// Two things, each in its own words: an event is assigned to a slot or
+    /// the slot is unassigned, and the slot's widget is placed or not. "Added"
+    /// could have meant either.
     private var status: String {
         switch (occupant != nil, placed) {
-        case (true, true): return "Showing now"
-        case (true, false): return "Not yet added"
-        case (false, true): return "Widget added"
-        case (false, false): return "Available"
+        case (true, true): return String(localized: "Showing now")
+        case (true, false): return String(localized: "Widget not placed")
+        case (false, true): return String(localized: "Placed, unassigned")
+        case (false, false): return String(localized: "Unassigned")
         }
     }
 
     private var help: String {
         if let occupant {
-            return placed
-                ? "Your Slot \(slot) widget is showing \(occupant.displayTitle)"
-                : "\(occupant.displayTitle) has Slot \(slot), but that widget is not on your desktop yet. "
-                    + (selected ? "" : "Click for the steps to add it.")
+            if placed { return String(localized: "Your Slot \(slot) widget is showing \(occupant.displayTitle)") }
+            let waiting = String(
+                localized: "\(occupant.displayTitle) is assigned to Slot \(slot), but that widget is not placed yet.")
+            return selected ? waiting : waiting + " " + String(localized: "Click for the steps to place it.")
         }
         if let candidate {
+            if let from = candidate.slot {
+                return String(localized: "Move \(candidate.displayTitle) from Slot \(from) to Slot \(slot)")
+            }
             return placed
-                ? "Show \(candidate.displayTitle) in your Slot \(slot) widget"
-                : "Give \(candidate.displayTitle) the Slot \(slot) widget. You get the steps to add it next."
+                ? String(localized: "Show \(candidate.displayTitle) in your Slot \(slot) widget")
+                : String(localized: "Assign \(candidate.displayTitle) to the Slot \(slot) widget. You get the steps to place it next.")
         }
         return placed
-            ? "Your Slot \(slot) widget is out but has no event. Select an event without a widget to show it here."
-            : "No event uses Slot \(slot). Select an event without a widget to show it here."
+            ? String(localized: "Your Slot \(slot) widget is placed but unassigned. Select an event to show it here.")
+            : String(localized: "Slot \(slot) is unassigned. Select an event to assign it.")
     }
 }
 
