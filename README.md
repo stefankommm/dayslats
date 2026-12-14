@@ -89,10 +89,16 @@ The widgets keep counting after you close the window; Dayslats does not need to
 stay open and puts nothing in the menu bar.
 
 Changes are saved as you make them, and every one of them can be undone with
-⌘Z: an edit, a delete, a widget given to another event. The **Event** menu
-holds Rename (or Return in the list), Duplicate (⌘D), the widget commands and
-Delete (⌘⌫). Tab reaches the style, colour and icon rows, where the arrow keys
-move the choice. Drag the sidebar's edge to widen it, or hide it with ⌃⌘S.
+⌘Z and redone with ⇧⌘Z: an edit, a delete, a repeat, a widget given to another
+event. A name you type or a colour you drag is one step.
+
+The **Event** menu works on the selected event: Rename (or Return in the
+list), Duplicate (⌘D), Set Up Widget or Unassign from Widget, and Delete (⌘⌫).
+Right-click an event in the list to rename, duplicate or delete it. Tab reaches the style, colour
+and icon rows, where the arrow keys move the choice.
+
+Drag the sidebar's edge to make it wider or narrower. **View > Hide Sidebar**
+(⌃⌘S) puts it away and brings it back.
 
 ### When a countdown ends
 
@@ -102,7 +108,8 @@ sidebar until you delete it.
 
 For something that comes round again, set **Repeat** to Weekly, Monthly or
 Yearly, when you add the event or later. **Custom** takes any other rhythm:
-every 10 days, every 2 weeks, every 3 months. A repeating countdown reads **Today**
+every 10 days, every 2 weeks, every 3 months. The shortest is every 2 days: a
+countdown that starts over daily would have nothing to count. A repeating countdown reads **Today**
 on its end date and starts over at midnight: the next round runs from the old
 end date to the same day one repeat on. The line under the choices
 names both dates.
@@ -132,12 +139,16 @@ that is running now.
 | Widget | Shows |
 | --- | --- |
 | Slot 1 to Slot 4 | Always the event you assign to that slot in the app |
-| Next up | Changes by itself: whichever event ends soonest |
-| All events | A list of your countdowns |
+| Next up | Changes by itself: whichever event ends soonest, of those still counting down |
+| All events | A list of your countdowns, soonest first, and how many more there are |
 
-The **Widgets** list at the foot of the sidebar shows all four slots at once:
-which event each one holds, and whether its widget has been added yet. A green
-tick means the widget is out and showing the event.
+**Widgets**, at the foot of the sidebar, opens a list of all four slots: which
+event each one holds, and whether its widget has been placed yet. A green tick
+means the widget is out and showing the event. Click a slot to go to its
+event, or an empty slot to put the selected event there. The list stays folded
+away until you use a slot; click its heading to open or close it. In the list
+of events, the number on an event's icon is its slot, green once its widget is
+showing.
 
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
@@ -170,8 +181,9 @@ build.sh         compiles, assembles the .app bundle and signs it
 
 Events are stored in `~/Library/Application Support/Dayslats/events.json`. The
 widget extension is sandboxed and has read-only access to that folder. If the
-file cannot be read, Dayslats says so and keeps a copy next to it before
-anything is saved over it.
+file cannot be read, Dayslats says so, shows you where it is and keeps a copy
+next to it before anything is saved over it. While changes cannot be saved, a
+strip along the foot of the window says so.
 
 For development, `Dayslats --snapshot out.png [--dark]` opens the window with demo
 events, writes a picture of it and quits without touching your saved events.
