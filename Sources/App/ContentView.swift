@@ -7,6 +7,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(spacing: 0) {
@@ -24,7 +25,11 @@ struct ContentView: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .background(WindowChrome())
-        .onAppear { model.windowAppeared() }
+        .onAppear {
+            model.windowAppeared()
+            if Snapshot.opensSettings { openSettings() }
+            if Snapshot.opensAbout { About.show() }
+        }
         .onDisappear { model.windowClosed() }
         .sheet(isPresented: Binding(
             get: { model.draft != nil }, set: { if !$0 { model.draft = nil } })

@@ -133,11 +133,18 @@ To show an event in a different slot widget, use **Change**; **Remove** takes
 it off its widget. The **Next up** and **All events** widgets fill themselves
 in and need no setup.
 
+### Settings
+
+**Dayslats › Settings…** (⌘,) has the choices that hold for the whole app: a
+light or dark window whatever your Mac is set to, the style a new event starts
+in, and where the events file is. **About Dayslats** has the version and the
+credits.
+
 ## How it works
 
 ```
 Sources/Shared   event model, JSON store and the card views (app and widget)
-Sources/App      the window and the event studio
+Sources/App      the window, the event studio and the Settings window
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card sheet
@@ -154,7 +161,8 @@ events, writes a picture of it and quits without touching your saved events.
 `Dayslats --demo` opens the same demo events and stays open; add `--select=N`
 to select the Nth event, `--new` to show the New Event sheet, `--calendar` to
 open the end date's calendar or `--placed` to act as if the Slot 1 widget were
-already on the desktop.
+already on the desktop. `--settings` and `--about` picture the Settings window
+and the About panel instead.
 The window screenshots above are made this way; the card sheets come from
 `scripts/render-cards.swift`.
 

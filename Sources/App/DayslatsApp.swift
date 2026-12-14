@@ -54,6 +54,7 @@ final class AppModel: ObservableObject {
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.refresh() }
         refreshPlacements()
+        Preferences.shared.applyAtLaunch()
         Snapshot.scheduleIfRequested()
     }
 
@@ -135,8 +136,9 @@ final class AppModel: ObservableObject {
             text.doCommand(by: #selector(NSText.deleteToBeginningOfLine(_:)))
             return
         }
-        // Not from a date popover, the colour panel or the New Event sheet.
-        guard key?.canBecomeMain == true, draft == nil, let id = selection else { return }
+        // Not from a date popover, the colour panel, the New Event sheet or Settings.
+        guard key?.canBecomeMain == true, key?.isSettings != true, draft == nil, let id = selection
+        else { return }
         requestDelete(id)
     }
 
@@ -162,6 +164,7 @@ final class AppModel: ObservableObject {
         let used = Set(events.map { $0.colorHex.uppercased() })
         let palette = Stock.all.map(\.hex)
         event.colorHex = palette.first { !used.contains($0) } ?? palette[events.count % palette.count]
+        event.style = Preferences.shared.newEventStyle
         // Counted from this moment, so a new countdown starts with nothing used up.
         event.end = Calendar.current.date(byAdding: .month, value: 1, to: event.start) ?? event.end
         event.start = Date()
@@ -242,10 +245,20 @@ struct DayslatsApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 880, height: 780)
         .commands { EventCommands(model: model) }
+
+        // Brings the Settings… item (⌘,) to the app menu with it.
+        Settings { SettingsView() }
     }
 }
 
-/// File menu: New Event (⌘N) and Delete Event (⌘⌫).
+extension NSWindow {
+    /// True for the window SwiftUI makes for the `Settings` scene.
+    var isSettings: Bool { identifier?.rawValue.contains("Settings") == true }
+}
+
+/// File menu: New Event (⌘N) and Delete Event (⌘⌫). The app menu's About item
+/// gets the credits, and Help leads to the project instead of to a help book
+/// the app does not have.
 struct EventCommands: Commands {
     @ObservedObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -260,6 +273,13 @@ struct EventCommands: Commands {
                 .keyboardShortcut(.delete)
                 .disabled(model.selection == nil || model.draft != nil)
         }
+        CommandGroup(replacing: .appInfo) {
+            Button("About Dayslats") { About.show() }
+        }
+        CommandGroup(replacing: .help) {
+            Button("Dayslats on GitHub") { NSWorkspace.shared.open(About.repository) }
+            Button("Report an Issue") { NSWorkspace.shared.open(About.issues) }
+        }
     }
 }
 
@@ -270,7 +290,8 @@ struct EventCommands: Commands {
 /// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
 /// slots, `--placed` to act as if the Slot 1 widget were on the desktop,
 /// `--due` to make the repeating demo event due today or `--custom` to have it
-/// repeat every two weeks. A
+/// repeat every two weeks. `--settings` pictures the Settings window and
+/// `--about` the About panel instead of the main window. A
 /// popover is a window of its own: add `--screen` to take the picture off the
 /// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
@@ -285,6 +306,21 @@ enum Snapshot {
     /// `--custom` gives the repeating demo event, and the draft in the New
     /// Event sheet, a custom repeat.
     static let customRepeat = isDemo && CommandLine.arguments.contains("--custom")
+
+    /// `--settings` opens the Settings window, to picture it.
+    static let opensSettings = isDemo && CommandLine.arguments.contains("--settings")
+
+    /// `--about` opens the About panel, to picture it.
+    static let opensAbout = isDemo && CommandLine.arguments.contains("--about")
+
+    /// The window to take the picture of: the main one, unless Settings or
+    /// the About panel was asked for.
+    private static var subject: NSWindow? {
+        let visible = NSApp.windows.filter(\.isVisible)
+        if opensSettings { return visible.first(where: \.isSettings) }
+        if opensAbout { return visible.first { $0 is NSPanel } }
+        return visible.first { $0.frame.width > 400 }
+    }
 
     /// `--slots` opens the slot picker, to picture it.
     static let opensSlots = isDemo && CommandLine.arguments.contains("--slots")
@@ -346,9 +382,7 @@ enum Snapshot {
     /// The main window's content with any open popover or sheet drawn over it,
     /// since each is a window of its own.
     private static func picture() -> NSBitmapImageRep? {
-        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
-            let content = main.contentView
-        else { return nil }
+        guard let main = subject, let content = main.contentView else { return nil }
         // The frame view, so the window's three buttons are in the picture.
         var layers = [(view: content.superview ?? content, frame: main.frame)]
         for window in NSApp.windows
@@ -386,9 +420,7 @@ enum Snapshot {
     /// `--screen` takes the picture off the screen instead, the only way to get
     /// a popover with its real shape and shadow. The window has to be in front.
     private static func photograph(to path: String) -> Bool {
-        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
-            let screen = NSScreen.screens.first
-        else { return false }
+        guard let main = subject, let screen = NSScreen.screens.first else { return false }
         let frame = main.frame
         let capture = Process()
         capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
