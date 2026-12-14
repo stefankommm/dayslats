@@ -88,6 +88,12 @@ step needs `python3`.
 The widgets keep counting after you close the window; Dayslats does not need to
 stay open and puts nothing in the menu bar.
 
+Changes are saved as you make them, and every one of them can be undone with
+⌘Z: an edit, a delete, a widget given to another event. The **Event** menu
+holds Rename (or Return in the list), Duplicate (⌘D), the widget commands and
+Delete (⌘⌫). Tab reaches the style, colour and icon rows, where the arrow keys
+move the choice. Drag the sidebar's edge to widen it, or hide it with ⌃⌘S.
+
 ### When a countdown ends
 
 On its end date a countdown reads **Done today**. From the next day it counts
@@ -116,8 +122,8 @@ that is running now.
 
 ![Setting up a widget in Dayslats](docs/widget-setup.png)
 
-1. Select an event and press **Set Up Widget** (or leave **Give it a desktop
-   widget** ticked when you add the event). Dayslats gives it the first free
+1. Select an event and press **Set Up Widget** (or tick **Give it a desktop
+   widget** when you add the event; it starts ticked for your first widget). Dayslats gives it the first free
    slot and shows the next steps right there, until the widget is placed.
 2. Right-click the desktop and choose **Edit Widgets**.
 3. Search for **Dayslats**.
@@ -129,9 +135,12 @@ that is running now.
 | Next up | Changes by itself: whichever event ends soonest |
 | All events | A list of your countdowns |
 
-To show an event in a different slot widget, use **Change**; **Remove** takes
+To show an event in a different slot widget, use **Change**; **Unassign** takes
 it off its widget. The **Next up** and **All events** widgets fill themselves
 in and need no setup.
+
+Click a widget to open Dayslats on the event it shows; in **All events**, click
+a row.
 
 ## How it works
 
@@ -147,14 +156,18 @@ build.sh         compiles, assembles the .app bundle and signs it
 ```
 
 Events are stored in `~/Library/Application Support/Dayslats/events.json`. The
-widget extension is sandboxed and has read-only access to that folder.
+widget extension is sandboxed and has read-only access to that folder. If the
+file cannot be read, Dayslats says so and keeps a copy next to it before
+anything is saved over it.
 
 For development, `Dayslats --snapshot out.png [--dark]` opens the window with demo
 events, writes a picture of it and quits without touching your saved events.
 `Dayslats --demo` opens the same demo events and stays open; add `--select=N`
 to select the Nth event, `--new` to show the New Event sheet, `--calendar` to
-open the end date's calendar or `--placed` to act as if the Slot 1 widget were
-already on the desktop.
+open the end date's calendar, `--placed` to act as if the Slot 1 widget were
+already on the desktop, `--problem` to show the unreadable-file alert or
+`--focus` to draw the list as holding the keyboard. Set `DAYSLATS_EVENTS` to a
+path to run the app on an events file other than the real one.
 The window screenshots above are made this way; the card sheets come from
 `scripts/render-cards.swift`.
 

@@ -99,9 +99,10 @@ struct SlotPicker: View {
                 Spacer(minLength: 8)
                 if current {
                     // The dock's green tick once the widget is out to show it;
-                    // until then an empty ring, since nothing is showing yet.
+                    // until then a grey outlined one, since nothing is showing
+                    // yet. An empty ring read as "not chosen".
                     let placed = model.placedSlots.contains(slot)
-                    Image(systemName: placed ? "checkmark.circle.fill" : "circle")
+                    Image(systemName: placed ? "checkmark.circle.fill" : "checkmark.circle")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(placed ? Color.green : Color.primary.opacity(0.45))
                 }
@@ -228,7 +229,7 @@ struct DockButton: View {
                 if chevron {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quiet)
                         .accessibilityHidden(true)
                 }
             }

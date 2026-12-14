@@ -7,10 +7,16 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.undoManager) private var undoManager
+    @AppStorage("sidebarWidth") private var sidebarWidth = Double(Sidebar.usualWidth)
 
     var body: some View {
+        GeometryReader { window in
         HStack(spacing: 0) {
-            Sidebar()
+            if !model.sidebarHidden {
+                Sidebar(width: Sidebar.width(sidebarWidth, inWindow: window.size.width)) { sidebarWidth = $0 }
+                    .transition(.move(edge: .leading))
+            }
             Group {
                 if let id = model.selection, let binding = model.binding(for: id) {
                     Studio(event: binding)
@@ -22,10 +28,29 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: .textBackgroundColor))
         }
+        }
         .ignoresSafeArea(.container, edges: .top)
         .background(WindowChrome())
-        .onAppear { model.windowAppeared() }
+        .onAppear {
+            model.undoManager = undoManager
+            model.windowAppeared()
+        }
+        .onChange(of: undoManager) { _, manager in model.undoManager = manager }
         .onDisappear { model.windowClosed() }
+        // A click on a widget.
+        .onOpenURL { model.open($0) }
+        .alert(
+            problemTitle,
+            isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
+            presenting: model.problem
+        ) { problem in
+            if case .unreadable(let copy?) = problem {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([copy]) }
+            }
+            Button("OK", role: .cancel) {}
+        } message: { problem in
+            Text(problemMessage(problem))
+        }
         .sheet(isPresented: Binding(
             get: { model.draft != nil }, set: { if !$0 { model.draft = nil } })
         ) {
@@ -41,9 +66,34 @@ struct ContentView: View {
                 model.pendingDelete = nil
             }
         } message: {
-            Text("This removes it from Dayslats and from any widget showing it.")
+            Text("This removes it from Dayslats and from any widget showing it. Edit > Undo brings it back.")
         }
     }
+
+    private var problemTitle: String {
+        if case .notSaved = model.problem { return "Your changes could not be saved" }
+        return "Dayslats could not read your events"
+    }
+
+    private func problemMessage(_ problem: AppModel.StoreProblem) -> String {
+        switch problem {
+        case .unreadable(let copy?):
+            return "The events file is damaged or was written by a newer Dayslats, so the list starts empty. "
+                + "Nothing was thrown away: the file was kept as “\(copy.lastPathComponent)”."
+        case .unreadable(nil):
+            return "The events file is damaged or was written by a newer Dayslats, so the list starts empty. "
+                + "It could not be copied, so nothing will be saved until you quit: the file stays as it is."
+        case .notSaved(let reason):
+            return "\(reason) They are still here in the window, and Dayslats will try again with the next change."
+        }
+    }
+}
+
+extension Color {
+    /// Grey for small type that has something to say: dates, hints, labels.
+    /// The system's secondary grey comes to about 3:1 on white at these sizes;
+    /// this is nearer 6:1 and still steps back from the black.
+    static let quiet = Color.primary.opacity(0.6)
 }
 
 /// Removes the hairline macOS draws under the (hidden) title bar, which would
@@ -95,7 +145,7 @@ struct EmptyState: View {
                 .font(Face.title(20))
             Text("Add a launch, a trip or a birthday and count the days.")
                 .font(Face.text(13))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
             Button("New Event…") { model.beginDraft() }
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
@@ -110,6 +160,24 @@ struct EmptyState: View {
 struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
     @FocusState private var focused: Bool
+    @Environment(\.controlActiveState) private var windowState
+    let width: CGFloat
+    /// Called with the width asked for while the edge is dragged.
+    let resize: (Double) -> Void
+
+    static let usualWidth: CGFloat = 236
+    private static let widths: ClosedRange<CGFloat> = 200...340
+
+    /// The width to draw at: the one asked for, as far as the window has room
+    /// for it beside the studio.
+    static func width(_ asked: Double, inWindow total: CGFloat) -> CGFloat {
+        let room = max(widths.lowerBound, min(widths.upperBound, total - Studio.width - 64))
+        return min(room, max(widths.lowerBound, CGFloat(asked)))
+    }
+
+    /// True while the arrow keys go to the list: it has the focus and the
+    /// window is the one in front.
+    private var holdsKeys: Bool { (focused && windowState == .key) || Snapshot.showsFocus }
 
     var body: some View {
         let upcoming = model.sortedEvents.filter { !$0.isFinished(at: model.now) }
@@ -149,7 +217,7 @@ struct Sidebar: View {
                     if !finished.isEmpty {
                         Text("Finished")
                             .font(Face.text(11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.quiet)
                             .padding(.leading, 8)
                             .padding(.top, 16)
                             .padding(.bottom, 4)
@@ -169,16 +237,39 @@ struct Sidebar: View {
             }
             }
         }
-        .frame(width: 236)
+        .frame(width: width)
         .background(Color(nsColor: .windowBackgroundColor))
         .overlay(alignment: .trailing) {
             Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+        }
+        // The edge can be dragged, as a sidebar's can. The strip that takes
+        // the drag is wider than the line it sits on.
+        .overlay(alignment: .trailing) {
+            Color.clear
+                .frame(width: 9)
+                .contentShape(Rectangle())
+                .offset(x: 4)
+                .onHover { inside in
+                    if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { drag in
+                            resize(Double(min(Self.widths.upperBound, max(Self.widths.lowerBound, drag.location.x))))
+                        })
+                .accessibilityHidden(true)
         }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.upArrow) { model.moveSelection(by: -1); return .handled }
         .onKeyPress(.downArrow) { model.moveSelection(by: 1); return .handled }
+        // Return renames, as in Finder.
+        .onKeyPress(.return) {
+            guard model.selection != nil else { return .ignored }
+            model.renameRequests += 1
+            return .handled
+        }
         .onAppear { focused = true }
         .onChange(of: model.sidebarFocusRequests) { _, _ in focused = true }
     }
@@ -189,15 +280,33 @@ struct Sidebar: View {
                 model.select(event.id)
                 focused = true
             } label: {
-                SidebarRow(event: event, now: model.now, selected: model.selection == event.id)
+                SidebarRow(
+                    event: event, now: model.now, selected: model.selection == event.id,
+                    holdsKeys: holdsKeys)
             }
             .buttonStyle(.plain)
             .contextMenu {
+                Button("Rename") {
+                    model.select(event.id)
+                    model.renameRequests += 1
+                }
+                Button("Duplicate") { model.duplicate(event.id) }
+                Divider()
                 Button("Delete Event…", role: .destructive) { model.requestDelete(event.id) }
             }
             .id(event.id)
+            // A long name is cut short in the row.
+            .help(event.displayTitle)
+            // One sentence in place of the icon's name, "3" and "d".
+            .accessibilityLabel(spoken(event))
             .accessibilityAddTraits(model.selection == event.id ? .isSelected : [])
         }
+    }
+
+    private func spoken(_ event: CountdownEvent) -> String {
+        var text = "\(event.spoken(at: model.now)), ends \(event.end.formatted(date: .long, time: .omitted))"
+        if let slot = event.slot { text += ", in the Slot \(slot) widget" }
+        return text
     }
 }
 
@@ -207,6 +316,9 @@ struct SidebarRow: View {
     let event: CountdownEvent
     let now: Date
     let selected: Bool
+    /// True while the arrow keys go to the list. The selected row then wears
+    /// the accent colour, so it shows where a key press will land.
+    var holdsKeys = false
 
     var body: some View {
         let h = event.headline(at: now)
@@ -220,6 +332,21 @@ struct SidebarRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .opacity(finished ? 0.55 : 1)
+                // The slot, on the tile's corner where it takes no room from
+                // the line of type. Written out after the date, "Slot 4" was
+                // the first thing to be cut off.
+                .overlay(alignment: .bottomTrailing) {
+                    if let slot = event.slot {
+                        Text("\(slot)")
+                            .font(Face.title(9))
+                            .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                            .frame(width: 14, height: 14)
+                            .background(Color.primary.opacity(0.82), in: Circle())
+                            .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
+                            .offset(x: 5, y: 5)
+                            .help("Shows in the Slot \(slot) widget")
+                    }
+                }
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.displayTitle)
                     .font(Face.title(13))
@@ -230,13 +357,11 @@ struct SidebarRow: View {
                             .font(.system(size: 8.5, weight: .bold))
                             .help("Repeats \(recurrence.phrase)")
                     }
-                    Text(subtitle)
+                    Text(event.end.formatted(date: .abbreviated, time: .omitted))
                         .font(Face.text(10.5))
                         .lineLimit(1)
                 }
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.phrase)" } ?? subtitle)
+                .foregroundStyle(Color.quiet)
             }
             Spacer(minLength: 6)
             if Int(h.value) == nil {
@@ -246,7 +371,7 @@ struct SidebarRow: View {
             } else if finished {
                 Text("\(h.value)d ago")
                     .font(Face.text(11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             } else {
                 HStack(alignment: .center, spacing: 2) {
                     Text(h.value)
@@ -255,7 +380,7 @@ struct SidebarRow: View {
                         .contentTransition(.numericText())
                     Text(h.unit.hasPrefix("hour") ? "h" : "d")
                         .font(Face.text(11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quiet)
                         .padding(.top, 5)
                 }
             }
@@ -264,14 +389,10 @@ struct SidebarRow: View {
         .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(selected ? 0.09 : 0)))
+                .fill(
+                    !selected ? Color.clear
+                        : holdsKeys ? Color.accentColor.opacity(0.24) : Color.primary.opacity(0.09)))
         .contentShape(Rectangle())
-    }
-
-    private var subtitle: String {
-        let date = event.end.formatted(date: .abbreviated, time: .omitted)
-        guard let slot = event.slot else { return date }
-        return "\(date) · Slot \(slot)"
     }
 }
 
@@ -285,6 +406,8 @@ struct Studio: View {
     @FocusState private var nameFocused: Bool
     // Written without the @State attribute: its macro needs full Xcode to compile.
     private let nameHovered = State(initialValue: false)
+    /// The name as it was when the edit began, for Escape to put back.
+    private let nameBefore = State<String?>(initialValue: nil)
 
     static let width: CGFloat = 560
     static let labelWidth: CGFloat = 64
@@ -331,7 +454,8 @@ struct Studio: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .hairline(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
-            TextField("Event name", text: $event.title, prompt: Text("Event name"))
+            // The prompt is what an event with no name is called everywhere else.
+            TextField("Event name", text: $event.title, prompt: Text("Untitled"))
                 .textFieldStyle(.plain)
                 .font(Face.title(24))
                 .focused($nameFocused)
@@ -343,9 +467,18 @@ struct Studio: View {
                         .fill(Color.primary.opacity(nameFocused ? 0.06 : nameHovered.wrappedValue ? 0.045 : 0)))
                 .padding(.leading, -8)
                 .onHover { nameHovered.wrappedValue = $0 }
-                // Return or Escape ends the edit and gives the arrow keys back to the list.
+                // Return ends the edit and gives the arrow keys back to the
+                // list. Escape does too, and puts the old name back.
                 .onSubmit { model.sidebarFocusRequests += 1 }
-                .onExitCommand { model.sidebarFocusRequests += 1 }
+                .onExitCommand {
+                    if let before = nameBefore.wrappedValue, before != event.title { event.title = before }
+                    model.sidebarFocusRequests += 1
+                }
+                .onChange(of: nameFocused) { _, editing in
+                    nameBefore.wrappedValue = editing ? event.title : nil
+                }
+                // Event > Rename, Return in the list, Rename in a row's menu.
+                .onChange(of: model.renameRequests) { _, _ in nameFocused = true }
                 .help("Click to rename")
                 .accessibilityLabel("Event name")
             Button {
@@ -357,7 +490,7 @@ struct Studio: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
             .help("Delete event (⌘⌫)")
             .accessibilityLabel("Delete event")
         }
@@ -370,7 +503,7 @@ struct Studio: View {
         HStack(alignment: alignment, spacing: 0) {
             Text(label)
                 .font(Face.text(12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .frame(width: Self.labelWidth, alignment: .leading)
                 .padding(.top, alignment == .top ? labelInset : 0)
             content()
@@ -460,8 +593,10 @@ struct WidgetTray: View {
             CardTile(event: event, now: model.now, wide: wide)
             Text(caption)
                 .font(Face.text(11))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(caption) preview: \(event.spoken(at: model.now))")
     }
 }
 
@@ -486,23 +621,31 @@ struct DesktopDock: View {
         HStack(spacing: 12) {
             Image(systemName: "macwindow.badge.plus")
                 .font(.system(size: 20, weight: .regular))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .frame(width: 30)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Put this countdown on your desktop")
+                Text(finished ? "This countdown has finished" : "Put this countdown on your desktop")
                     .font(Face.title(13))
                 Text(unpinnedHint)
                     .font(Face.text(11.5))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             if let free = model.firstFreeSlot {
-                Button("Set Up Widget") { model.assign(slot: free, to: event.id) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .help("Shows this event in the widget named Slot \(free)")
+                // Not the thing to do next for a countdown that is over.
+                Group {
+                    if finished {
+                        Button("Set Up Widget") { model.assign(slot: free, to: event.id) }
+                            .buttonStyle(.bordered)
+                    } else {
+                        Button("Set Up Widget") { model.assign(slot: free, to: event.id) }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+                .controlSize(.large)
+                .help("Shows this event in the widget named Slot \(free)")
             } else {
                 // Every slot is taken: ask which event to take off its widget.
                 Button("Set Up Widget") { picking.wrappedValue = true }
@@ -526,7 +669,12 @@ struct DesktopDock: View {
 
     /// What "Set Up Widget" will lead to: straight onto a widget that is already
     /// out and empty, or to the steps for dragging one out.
+    private var finished: Bool { event.isFinished(at: model.now) }
+
     private var unpinnedHint: LocalizedStringKey {
+        if finished {
+            return "A widget would count the days since it ended. The four slots are better kept for what is still to come."
+        }
         if let free = model.firstFreeSlot, model.placedSlots.contains(free) {
             return "Your **Slot \(free)** widget is empty and will show it straight away."
         }
@@ -544,7 +692,7 @@ struct DesktopDock: View {
             HStack(spacing: 8) {
                 Image(systemName: placed ? "checkmark.circle.fill" : "macwindow.badge.plus")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(placed ? Color.green : Color.secondary)
+                    .foregroundStyle(placed ? Color.green : Color.quiet)
                     .accessibilityHidden(true)
                 Text(placed
                     ? "Showing in your “Slot \(slot)” widget"
@@ -552,7 +700,8 @@ struct DesktopDock: View {
                     .font(Face.title(13))
                 if placed {
                     // The widget may sit in Notification Centre, or a second copy may be wanted.
-                    Button(stepsReopened.wrappedValue ? "Hide steps" : "How to add it") {
+                    // "How to add it" read oddly next to "Showing".
+                    Button(stepsReopened.wrappedValue ? "Hide steps" : "Show steps") {
                         stepsReopened.wrappedValue.toggle()
                     }
                     .buttonStyle(.link)
@@ -566,15 +715,24 @@ struct DesktopDock: View {
                     .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
                         picker("Move to widget")
                     }
-                DockButton(label: "Remove", quiet: true) {
+                // Not "Remove": next to the bin that read as removing the
+                // event, and the widget itself stays where it is.
+                DockButton(label: "Unassign", quiet: true) {
                     stepsReopened.wrappedValue = false
                     model.assign(slot: nil, to: event.id)
                 }
-                .help("Take this event off its widget")
-                .accessibilityLabel("Remove from widget")
+                .help("Take this event off its widget. The widget stays on the desktop, empty.")
+                .accessibilityLabel("Unassign from widget")
             }
             // The buttons are taller than the line of type they sit on.
             .padding(.vertical, -3)
+
+            if finished {
+                Text("This countdown has finished and still holds Slot \(slot). Unassign it to free the widget for another.")
+                    .font(Face.text(11.5))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if !placed || stepsReopened.wrappedValue {
                 HStack(alignment: .top, spacing: 14) {
@@ -591,7 +749,7 @@ struct DesktopDock: View {
             Text("\(number)")
                 .font(Face.numeral(30))
                 .padding(.bottom, -8)
-                .accessibilityHidden(true)
+                .accessibilityLabel("Step \(number)")
             Text(text)
                 .font(Face.text(11.5))
                 .fixedSize(horizontal: false, vertical: true)
@@ -607,6 +765,7 @@ struct DesktopDock: View {
 /// Start and end dates. Moving the start past the end pushes the end along,
 /// so the span can never be empty.
 struct DateFields: View {
+    @EnvironmentObject private var model: AppModel
     @Binding var event: CountdownEvent
 
     var body: some View {
@@ -614,16 +773,27 @@ struct DateFields: View {
             DateButton(label: "Start date", date: start, earliest: nil, event: event)
             Image(systemName: "arrow.right")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .accessibilityHidden(true)
             DateButton(
                 label: "End date", date: $event.end, earliest: Self.dayAfter(event.start), event: event,
                 startsOpen: Snapshot.opensCalendar && !Snapshot.opensNew)
-            Text(event.spanDays == 1 ? "1 day in total" : "\(event.spanDays) days in total")
+            Text(span)
                 .font(Face.text(12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .padding(.leading, 8)
         }
+    }
+
+    /// The length of the wait, and for an event that has not begun, how long
+    /// until it does: its card reads 0% until then, which wants a reason.
+    private var span: String {
+        guard let wait = event.daysUntilStart(at: model.now) else {
+            return event.spanDays == 1 ? "1 day in total" : "\(event.spanDays) days in total"
+        }
+        return "Starts \(wait == 1 ? "tomorrow" : "in \(wait) days") · \(event.spanDays) in total"
     }
 
     private var start: Binding<Date> {
@@ -730,7 +900,7 @@ struct RepeatField: View {
             if !(brief && event.recurrence == nil) {
                 Text(caption)
                     .font(Face.text(11.5))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -782,7 +952,7 @@ struct RepeatField: View {
         return HStack(spacing: 6) {
             Text("Every")
                 .font(Face.text(12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .fixedSize()
             HStack(spacing: 0) {
                 nudge("minus", "Fewer", to: recurrence.count - 1, of: recurrence)
@@ -832,7 +1002,7 @@ struct RepeatField: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.quiet)
         .opacity(possible ? 1 : 0.35)
         .disabled(!possible)
         .accessibilityLabel(label)
@@ -887,7 +1057,7 @@ struct DateButton: View {
             HStack(spacing: 6) {
                 Image(systemName: "calendar")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                 Text(date.formatted(date: .abbreviated, time: .omitted))
                     .font(Face.title(12.5))
                     .monospacedDigit()
@@ -936,7 +1106,7 @@ struct StylePicker: View {
                                     .strokeBorder(Color.primary, lineWidth: selected ? 2 : 0))
                         Text(style.label)
                             .font(selected ? Face.title(11.5) : Face.text(11.5))
-                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                            .foregroundStyle(selected ? Color.primary : Color.quiet)
                     }
                     .contentShape(Rectangle())
                 }
@@ -945,7 +1115,55 @@ struct StylePicker: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        .arrowChoice(
+            count: CardStyle.allCases.count, index: CardStyle.allCases.firstIndex(of: event.style)
+        ) { event.style = CardStyle.allCases[$0] }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Style")
         .animation(.snappy(duration: 0.2), value: event.style)
+    }
+}
+
+/// Makes a row or grid of choices one stop for the Tab key. The arrow keys
+/// then move the choice, as they do in a system segmented control, and a ring
+/// shows that they will.
+private struct ArrowChoice: ViewModifier {
+    let count: Int
+    /// How many to a row, for up and down. Nil for a single row.
+    let columns: Int?
+    let index: Int?
+    let choose: (Int) -> Void
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(5)
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(focused ? 0.85 : 0), lineWidth: 2.5))
+            .padding(-5)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused)
+            .onKeyPress(.leftArrow) { step(-1) }
+            .onKeyPress(.rightArrow) { step(1) }
+            .onKeyPress(.upArrow) { step(-(columns ?? 1)) }
+            .onKeyPress(.downArrow) { step(columns ?? 1) }
+    }
+
+    private func step(_ by: Int) -> KeyPress.Result {
+        // From no choice at all, a custom colour say, the first arrow takes the first.
+        let next = index.map { $0 + by } ?? 0
+        if (0..<count).contains(next) { choose(next) }
+        return .handled
+    }
+}
+
+extension View {
+    fileprivate func arrowChoice(
+        count: Int, columns: Int? = nil, index: Int?, choose: @escaping (Int) -> Void
+    ) -> some View {
+        modifier(ArrowChoice(count: count, columns: columns, index: index, choose: choose))
     }
 }
 
@@ -1028,6 +1246,7 @@ struct SwatchPicker: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            HStack(spacing: 6) {
             ForEach(Stock.all, id: \.hex) { stock in
                 let selected = colorHex.uppercased() == stock.hex
                 Button {
@@ -1051,13 +1270,17 @@ struct SwatchPicker: View {
                 .accessibilityLabel(stock.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            }
+            .arrowChoice(
+                count: Stock.all.count, index: Stock.all.firstIndex { $0.hex == colorHex.uppercased() }
+            ) { colorHex = Stock.all[$0].hex }
             ColorPicker("Custom colour", selection: custom, supportsOpacity: false)
                 .labelsHidden()
                 .help("Any other colour")
                 .padding(.leading, 6)
             Text(name)
                 .font(Face.text(12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .padding(.leading, 6)
         }
     }
@@ -1127,6 +1350,10 @@ struct IconPicker: View {
             }
         }
         .fixedSize()
+        .arrowChoice(
+            count: Self.symbols.count, columns: 12,
+            index: Self.symbols.firstIndex { $0.symbol == event.symbol }
+        ) { event.symbol = Self.symbols[$0].symbol }
     }
 }
 
@@ -1167,7 +1394,7 @@ struct NewEventSheet: View {
                 }
                 Text("The countdown starts now. You can change the start, style and colour afterwards.")
                     .font(Face.text(11.5))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1190,7 +1417,7 @@ struct NewEventSheet: View {
                                 ? "Your Slot \(slot) widget is empty and will show it straight away."
                                 : "It will show in the widget named Slot \(slot). You get the steps to place it next.")
                             .font(Face.text(11.5))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.quiet)
                     }
                     .padding(.leading, 4)
                 }
@@ -1198,7 +1425,7 @@ struct NewEventSheet: View {
             } else {
                 Text("All four slot widgets are in use. You can swap this event into one after adding it.")
                     .font(Face.text(11.5))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

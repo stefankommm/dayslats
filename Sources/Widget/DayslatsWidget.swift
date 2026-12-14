@@ -69,6 +69,8 @@ struct SingleEventView: View {
         if let event {
             EventCard(event: event, now: date, wide: family != .systemSmall)
                 .containerBackground(for: .widget) { EventSurface(event: event, now: date) }
+                // A click opens the app on this event.
+                .widgetURL(event.link)
         } else {
             EmptyHint(text: hint)
                 .containerBackground(.fill.tertiary, for: .widget)
@@ -82,14 +84,25 @@ struct ListView: View {
 
     var body: some View {
         let limit = family == .systemLarge ? 8 : 3
-        let events = Array(EventStore.sorted(entry.events, at: entry.date).prefix(limit))
+        let all = EventStore.sorted(entry.events, at: entry.date)
+        let events = Array(all.prefix(limit))
         Group {
             if events.isEmpty {
                 EmptyHint(text: "Add an event in Dayslats")
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(events) { event in
-                        EventStrip(event: event, now: entry.date)
+                        // A click on a row opens the app on that event.
+                        Link(destination: event.link) {
+                            EventStrip(event: event, now: entry.date)
+                        }
+                    }
+                    // Says so when the list is longer than the widget.
+                    if all.count > events.count {
+                        Text("+\(all.count - events.count) more in Dayslats")
+                            .font(Face.text(10))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 2)
                     }
                     Spacer(minLength: 0)
                 }

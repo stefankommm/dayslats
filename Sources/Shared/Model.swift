@@ -111,6 +111,24 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
 
     func isOver(at now: Date) -> Bool { now >= end }
 
+    /// Whole days until the start day, for an event that has not begun. Nil
+    /// once it has.
+    func daysUntilStart(at now: Date) -> Int? {
+        let cal = Calendar.current
+        let days = cal.dateComponents(
+            [.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: start)).day ?? 0
+        return days > 0 ? days : nil
+    }
+
+    /// Where a click on a widget showing this event leads: the app, on this event.
+    var link: URL { URL(string: "dayslats://event/\(id.uuidString)")! }
+
+    /// The id in a link made by `link`, or nil for any other address.
+    static func id(from link: URL) -> UUID? {
+        guard link.scheme == "dayslats", link.host == "event" else { return nil }
+        return UUID(uuidString: link.lastPathComponent)
+    }
+
     /// What to save when this event, shown as `resolved(at: now)`, was edited
     /// into `edited`.
     ///
@@ -203,24 +221,69 @@ enum EventStore {
     }
 
     static var fileURL: URL {
-        realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
+        // For trying things out on a file that is not the real one.
+        if let path = ProcessInfo.processInfo.environment["DAYSLATS_EVENTS"], !path.isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+        return realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
     }
 
-    static func load() -> [CountdownEvent] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+    /// What reading the file came to.
+    enum Contents {
+        /// No file yet: a first run.
+        case missing
+        case events([CountdownEvent])
+        /// A file is there but cannot be read as events: damaged, edited by
+        /// hand, or written by a newer Dayslats.
+        case unreadable
+    }
+
+    static func read() -> Contents {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return .missing }
+        guard let data = try? Data(contentsOf: fileURL) else { return .unreadable }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([CountdownEvent].self, from: data)) ?? []
+        guard let events = try? decoder.decode([CountdownEvent].self, from: data) else { return .unreadable }
+        return .events(events)
     }
 
-    static func save(_ events: [CountdownEvent]) {
+    /// The saved events, or none when there is no file or it cannot be read.
+    /// The widgets use this: they have nowhere to report a problem.
+    static func load() -> [CountdownEvent] {
+        if case .events(let events) = read() { return events }
+        return []
+    }
+
+    /// Puts a copy of a file that could not be read next to it, so the next
+    /// save does not take the only copy with it. Returns where it went.
+    static func setAsideUnreadableFile() -> URL? {
+        let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .replacingOccurrences(of: ":", with: "")
+        let copy = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("events-unreadable-\(stamp).json")
+        do {
+            try FileManager.default.copyItem(at: fileURL, to: copy)
+            return copy
+        } catch {
+            return nil
+        }
+    }
+
+    /// Writes the events. Returns what went wrong, or nil when they are saved.
+    @discardableResult
+    static func save(_ events: [CountdownEvent]) -> Error? {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(events) else { return }
-        try? FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: fileURL, options: .atomic)
+        do {
+            let data = try encoder.encode(events)
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: fileURL, options: .atomic)
+            return nil
+        } catch {
+            return error
+        }
     }
 
     /// Events as they stand at `now`: current ones first (soonest on top),
@@ -243,7 +306,6 @@ enum EventStore {
         event.end = cal.date(from: DateComponents(year: year + 1, month: 1, day: 1))!
         event.colorHex = "#2346E8"
         event.style = .bar
-        event.slot = 1
         return event
     }
 }
