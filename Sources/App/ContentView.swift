@@ -227,7 +227,7 @@ struct SidebarRow: View {
                 .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .opacity(over ? 0.55 : 1)
                 .overlay(alignment: .bottomTrailing) {
-                    if showing { ShowingBadge().offset(x: 4, y: 4) }
+                    if showing { ShowingBadge(ringed: true).offset(x: 4, y: 4) }
                 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.displayTitle)

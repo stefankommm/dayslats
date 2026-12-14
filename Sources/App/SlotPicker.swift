@@ -85,7 +85,7 @@ struct SlotPicker: View {
             pick(slot)
         } label: {
             HStack(spacing: 10) {
-                SlotTile(occupant: occupant, placeholder: "plus")
+                SlotTile(occupant: occupant, fillable: true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Slot \(slot)")
                         .font(Face.title(12.5))
@@ -183,8 +183,8 @@ struct SlotPicker: View {
 struct SlotTile: View {
     let occupant: CountdownEvent?
     var side: CGFloat = 30
-    /// A symbol for the empty slot, where choosing it would fill it.
-    var placeholder: String? = nil
+    /// Draws a plus in the empty slot, where a click would fill it.
+    var fillable = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: side * 4 / 15, style: .continuous)
@@ -198,12 +198,15 @@ struct SlotTile: View {
                     .clipShape(shape)
                     .overlay(shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
             } else {
-                Image(systemName: placeholder ?? "plus")
-                    .font(.system(size: side / 3, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(placeholder == nil ? 0 : 0.55))
+                shape.fill(Color.primary.opacity(0.04))
                     .frame(width: side, height: side)
-                    .background(Color.primary.opacity(0.04))
-                    .clipShape(shape)
+                    .overlay {
+                        if fillable {
+                            Image(systemName: "plus")
+                                .font(.system(size: side / 3, weight: .semibold))
+                                .foregroundStyle(Color.primary.opacity(0.55))
+                        }
+                    }
                     .overlay(
                         shape.strokeBorder(
                             Color.primary.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
