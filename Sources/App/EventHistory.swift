@@ -99,7 +99,12 @@ final class EventHistory {
         if was.colorHex != now.colorHex { return (String(localized: "Change Colour"), "colour:\(now.id)") }
         // The count of a custom repeat is typed, a digit at a time.
         if was.recurrence != now.recurrence { return (String(localized: "Change Repeat"), "repeat:\(now.id)") }
-        if was.slot != now.slot { return (String(localized: "Change Widget"), nil) }
+        if was.slot != now.slot {
+            // The Event menu's own words for the two ends of it.
+            if was.slot == nil { return (String(localized: "Set Up Widget"), nil) }
+            if now.slot == nil { return (String(localized: "Unassign from Widget"), nil) }
+            return (String(localized: "Change Widget"), nil)
+        }
         if was.style != now.style { return (String(localized: "Change Style"), nil) }
         if was.symbol != now.symbol { return (String(localized: "Change Icon"), nil) }
         return (String(localized: "Change Dates"), nil)

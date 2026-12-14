@@ -93,12 +93,12 @@ struct ContentView: View {
 
     private func problemMessage(_ problem: AppModel.StoreProblem) -> String {
         switch problem {
-        case .unreadable(let copy?):
-            return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty. Nothing was thrown away: the file was kept as “\(copy.lastPathComponent)”.")
+        case .unreadable(.some):
+            return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty. Nothing was thrown away: a copy was kept next to it, and Show in Finder takes you there. If a newer Dayslats wrote the file, update Dayslats and rename the copy back to “events.json”.")
         case .unreadable(nil):
             return String(localized: "The events file is damaged or was written by a newer Dayslats, so the list starts empty. It could not be copied either, so the file is left as it is and nothing you change now will be saved.")
         case .notSaved(let reason):
-            return String(localized: "\(reason) They are still here in the window, and Dayslats will try again when you next change something or leave the app.")
+            return String(localized: "\(reason) Your changes are still here in the window, and Dayslats will try again when you next change something or leave the app.")
         }
     }
 }
@@ -244,7 +244,7 @@ struct EmptyState: View {
             .onAppear { risen.wrappedValue = true }
             Text("What are you looking forward to?")
                 .font(Face.title(20))
-            Text("Add a launch, a trip or a birthday and count the days.")
+            Text("Add a launch, a trip or a birthday and count the days, here and in a desktop widget.")
                 .font(Face.text(13))
                 .foregroundStyle(Color.quiet)
             Button("New Event…") { model.beginDraft() }
@@ -332,6 +332,7 @@ struct Sidebar: View {
                             .padding(.leading, 8)
                             .padding(.top, 16)
                             .padding(.bottom, 4)
+                            .accessibilityAddTraits(.isHeader)
                         rows(finished)
                     }
                 }
@@ -830,15 +831,18 @@ struct DesktopDock: View {
                     }
                 }
                 .controlSize(.large)
-                .help("Shows this event in the widget named Slot \(free)")
+                .help("Assigns this event to Slot \(free)")
             } else {
                 // Every slot is taken: ask which event to take off its widget.
-                Button("Set Up Widget") { picking.wrappedValue = true }
+                // The dots, as in the Event menu: this one asks before it acts.
+                Button("Set Up Widget…") { picking.wrappedValue = true }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
-                        picker("Choose a widget")
+                        picker("Choose a slot")
                     }
+                    // Event > Set Up Widget… with every slot taken.
+                    .onChange(of: model.slotPickerRequests) { _, _ in picking.wrappedValue = true }
             }
         }
     }
@@ -863,10 +867,10 @@ struct DesktopDock: View {
         if let free = model.firstFreeSlot, model.placedSlots.contains(free) {
             return "Your **Slot \(free)** widget is empty and will show it straight away."
         }
-        if model.firstFreeSlot == nil {
-            return "All four slot widgets are in use. Choose one to show this event instead."
+        guard let free = model.firstFreeSlot else {
+            return "All four slots have an event. Choose one to give to this event instead."
         }
-        return "Give it a widget of its own to drag out of the macOS widget gallery. The **Next up** and **All events** widgets fill themselves in."
+        return "Assigns it to **Slot \(free)**, one of four widgets you place from the macOS widget gallery. The **Next up** and **All events** widgets need no setup."
     }
 
     private func pinned(_ slot: Int) -> some View {
@@ -882,8 +886,8 @@ struct DesktopDock: View {
                     .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
                 Text(placed
-                    ? "Showing in your “Slot \(slot)” widget"
-                    : "Add the “Slot \(slot)” widget to your desktop")
+                    ? "Showing in your Slot \(slot) widget"
+                    : "Place the Slot \(slot) widget on your desktop")
                     .font(Face.title(13))
                 if placed {
                     // The widget may sit in Notification Centre, or a second copy may be wanted.
@@ -897,10 +901,10 @@ struct DesktopDock: View {
                 }
                 Spacer(minLength: 8)
                 DockButton(label: "Change", chevron: true, held: picking.wrappedValue) { picking.wrappedValue = true }
-                    .help("Show this event in a different slot widget")
-                    .accessibilityLabel("Change widget")
+                    .help("Assign this event to a different slot")
+                    .accessibilityLabel("Change slot")
                     .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
-                        picker("Move to widget")
+                        picker("Move to slot")
                     }
                 // Not "Remove": next to the bin that read as removing the
                 // event, and the widget itself stays where it is.
@@ -915,7 +919,7 @@ struct DesktopDock: View {
             .padding(.vertical, -3)
 
             if finished {
-                Text("This countdown has finished and still holds Slot \(slot). Unassign it to free the widget for another.")
+                Text("This countdown has finished and is still assigned to Slot \(slot). Unassign it to free the slot for another event.")
                     .font(Face.text(11.5))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
@@ -928,6 +932,12 @@ struct DesktopDock: View {
                     step(3, "Drag the **Slot \(slot)** widget onto the desktop.")
                 }
                 .transition(.opacity.combined(with: .offset(y: -6)))
+            }
+            if !placed {
+                // The steps end outside the app: say what to look for back here.
+                Text("Once the widget is placed, a green tick shows here.")
+                    .font(Face.text(11.5))
+                    .foregroundStyle(Color.quiet)
             }
         }
     }
@@ -1651,7 +1661,7 @@ struct NewEventSheet: View {
                     quick("3 months", DateComponents(month: 3))
                 }
                 .animation(Motion.quick, value: event.end)
-                Text("The countdown starts now. You can change the start, style and colour afterwards.")
+                Text("The countdown starts now. You can change the start, style, colour and icon afterwards.")
                     .font(Face.text(11.5))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1674,7 +1684,7 @@ struct NewEventSheet: View {
                             ? "No widget for now. You can set one up later."
                             : model.placedSlots.contains(slot)
                                 ? "Your Slot \(slot) widget is empty and will show it straight away."
-                                : "It will show in the widget named Slot \(slot). You get the steps to place it next.")
+                                : "Assigns it to Slot \(slot). You get the steps to place that widget next.")
                             .font(Face.text(11.5))
                             .foregroundStyle(Color.quiet)
                     }
@@ -1682,7 +1692,7 @@ struct NewEventSheet: View {
                 }
                 .toggleStyle(.checkbox)
             } else {
-                Text("All four slot widgets are in use. You can swap this event into one after adding it.")
+                Text("All four slots have an event. You can give one to this event after adding it.")
                     .font(Face.text(11.5))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1695,6 +1705,7 @@ struct NewEventSheet: View {
                 Button("Add Event") { model.commitDraft() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(event.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .help(event.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Give it a name first" : "")
             }
             .controlSize(.large)
             .padding(.top, 2)

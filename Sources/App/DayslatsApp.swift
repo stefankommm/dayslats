@@ -32,6 +32,8 @@ final class AppModel: ObservableObject {
     @Published var placedSlots: Set<Int> = []
     /// Bumped to hand keyboard focus back to the sidebar.
     @Published var sidebarFocusRequests = 0
+    /// Counted up to open the slot picker from the Event menu when every slot is taken.
+    @Published var slotPickerRequests = 0
     /// Bumped to put the cursor in the selected event's name.
     @Published var renameRequests = 0
     /// View > Hide Sidebar.
@@ -183,7 +185,12 @@ final class AppModel: ObservableObject {
             refresh()
             // Only the time: which widgets are placed is asked on coming into
             // view and on coming back to the app, not every minute.
-            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.now = Date() }
+            // The placements too: a widget dragged out beside the open
+            // window gets its tick without a click on the app.
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+                self?.now = Date()
+                self?.refreshPlacements()
+            }
             // Lets macOS fire it together with other timers instead of waking for this one.
             timer.tolerance = 5
             RunLoop.main.add(timer, forMode: .common)
@@ -543,11 +550,18 @@ struct EventCommands: Commands {
                 Button("Unassign from Widget") { model.assign(slot: nil, to: event.id) }
                     .disabled(idle)
             } else {
-                // With every slot taken, the window's button asks which to give up.
-                Button("Set Up Widget") {
-                    if let event, let free = model.firstFreeSlot { model.assign(slot: free, to: event.id) }
+                // With every slot taken it asks which to give up, as the
+                // window's button does, and says so with its dots.
+                Button(model.firstFreeSlot == nil ? "Set Up Widget…" : "Set Up Widget") {
+                    guard let event else { return }
+                    if let free = model.firstFreeSlot {
+                        model.assign(slot: free, to: event.id)
+                    } else {
+                        openWindow(id: "main")
+                        model.slotPickerRequests += 1
+                    }
                 }
-                .disabled(idle || model.firstFreeSlot == nil)
+                .disabled(idle)
             }
             Divider()
             Button("Delete Event…") { model.deleteCommand() }
@@ -559,6 +573,7 @@ struct EventCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("Dayslats Help") { NSWorkspace.shared.open(Self.help) }
+                .keyboardShortcut("?")
             Divider()
             Button("Dayslats on GitHub") { NSWorkspace.shared.open(About.repository) }
             Button("Report an Issue") { NSWorkspace.shared.open(About.issues) }

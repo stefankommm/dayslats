@@ -28,7 +28,8 @@ widgets.
   every week, month or year, or every so many days, so you add it once.
 - **Five card styles.** Slats, Grid, Fill, Dial and Numeral.
 - **Nine colours** named like paper stock, plus any custom colour.
-- **Desktop and Notification Centre widgets** in small, medium and large sizes.
+- **Desktop and Notification Centre widgets** in small and medium, and a
+  list of all events in medium and large.
 - **Light and dark mode.**
 - **Private by design.** No account, no network access, no analytics. Events
   live in one JSON file on your Mac.
@@ -84,6 +85,13 @@ step needs `python3`.
 2. Give it a name and an end date, then press **Add Event**.
 3. Pick a style, a colour and an icon. The small and medium widgets at the top
    of the window redraw as you go, so what you see is what lands on the desktop.
+4. Press **Set Up Widget**. Dayslats assigns the event to a numbered slot, say
+   Slot 1, and shows the three steps that follow.
+5. Right-click the desktop, choose **Edit Widgets** and search for **Dayslats**.
+6. Drag the **Slot 1** widget onto the desktop. Back in Dayslats, a green tick
+   says the widget is showing your event.
+
+More on slots and the other widgets is under [Widgets](#widgets).
 
 The widgets keep counting after you close the window; Dayslats does not need to
 stay open and puts nothing in the menu bar.
@@ -161,6 +169,10 @@ a row.
 
 Right-click a placed widget to switch between small and medium. Medium adds the
 day the event ends and how much of the wait is gone.
+
+If Dayslats is missing from the widget gallery, open the app once and look
+again. With the downloaded build, if it still does not show up, build from
+source instead; that signs the app for your own Mac.
 
 If widgets stop updating or come up blank after you replace the app with a
 newer copy, open Dayslats once: it restarts its widgets on the first launch of

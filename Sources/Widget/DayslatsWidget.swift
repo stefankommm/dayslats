@@ -112,7 +112,7 @@ struct ListView: View {
         let events = Array(all.prefix(limit))
         Group {
             if events.isEmpty {
-                EmptyHint(text: "Add an event in Dayslats")
+                EmptyHint(text: "Add an event in Dayslats.")
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(events) { event in
@@ -174,10 +174,10 @@ struct NextUpWidget: Widget {
             SingleEventView(
                 event: EventStore.nextUp(entry.events, at: entry.date),
                 date: entry.date,
-                hint: "Nothing coming up.\nAdd an event in Dayslats")
+                hint: "Nothing coming up.\nAdd an event in Dayslats.")
         }
         .configurationDisplayName("Next up")
-        .description("Changes by itself: always the event that ends soonest. For one fixed event, use a Slot widget.")
+        .description("Changes by itself: always the event that ends soonest. For one fixed event, use a slot widget.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

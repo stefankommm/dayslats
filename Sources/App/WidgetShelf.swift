@@ -140,12 +140,13 @@ private struct ShelfRow: View {
                 }
                 Spacer(minLength: 4)
                 if occupant != nil {
-                    // The slot picker's marks: a green tick once the widget is
-                    // out to show the event, a grey outlined one until then.
+                    // A green tick once the widget is out to show the event.
+                    // Until then a dashed ring, as an empty slot's tile is
+                    // dashed: a grey tick read as done.
                     if placed {
                         ShowingBadge()
                     } else {
-                        Image(systemName: "checkmark.circle")
+                        Image(systemName: "circle.dashed")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Color.primary.opacity(0.45))
                     }
@@ -180,10 +181,10 @@ private struct ShelfRow: View {
     private var hint: String {
         if occupant != nil { return String(localized: "Opens this event") }
         guard let candidate else { return "" }
-        if candidate.slot != nil { return String(localized: "Moves \(candidate.displayTitle) to this widget") }
+        if candidate.slot != nil { return String(localized: "Moves \(candidate.displayTitle) to this slot") }
         return placed
             ? String(localized: "Shows \(candidate.displayTitle) in this widget")
-            : String(localized: "Assigns \(candidate.displayTitle) to this widget")
+            : String(localized: "Assigns \(candidate.displayTitle) to this slot")
     }
 
     /// The widget's side of it, after "Slot N": the line above already says
@@ -210,7 +211,7 @@ private struct ShelfRow: View {
             }
             return placed
                 ? String(localized: "Show \(candidate.displayTitle) in your Slot \(slot) widget")
-                : String(localized: "Assign \(candidate.displayTitle) to the Slot \(slot) widget. You get the steps to place it next.")
+                : String(localized: "Assign \(candidate.displayTitle) to Slot \(slot). You get the steps to place it next.")
         }
         return placed
             ? String(localized: "Your Slot \(slot) widget is placed but unassigned. Select an event to show it here.")
@@ -252,7 +253,7 @@ struct SlotBadge: View {
             .animation(Motion.quick, value: showing)
             .help(showing
                 ? "Showing in your Slot \(slot) widget"
-                : "Assigned to the Slot \(slot) widget, which is not placed yet")
+                : "Assigned to Slot \(slot). Its widget is not placed yet")
             // The row says it, in its one sentence.
             .accessibilityHidden(true)
     }

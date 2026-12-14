@@ -146,7 +146,7 @@ struct SlotPicker: View {
 
     private func spoken(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
-        if current { return placed ? "showing this event now" : "assigned to this event, widget not placed yet" }
+        if current { return placed ? "showing this event now" : "this event is assigned here, widget not placed yet" }
         if let occupant { return "replaces \(occupant.displayTitle)" }
         return placed ? "unassigned, widget placed" : "unassigned, widget not placed yet"
     }
