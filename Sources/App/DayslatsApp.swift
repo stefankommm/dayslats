@@ -227,13 +227,19 @@ final class AppModel: ObservableObject {
                 let shown = stored.resolved(at: self.now)
                 var next = updated
                 // A repeating event on a later round is shown with that round's
-                // dates. They are saved only when the dates or the repeat were
-                // changed; otherwise the event keeps the dates it was given,
-                // which every round is counted from.
-                if updated.start == shown.start, updated.end == shown.end,
-                    updated.recurrence == stored.recurrence {
-                    next.start = stored.start
+                // dates, but every round is counted from the end date it was
+                // given. That date is kept until the end date itself is moved,
+                // or the repeat is turned off and the round on show becomes
+                // the whole event.
+                if updated.recurrence != nil, updated.end == shown.end {
                     next.end = stored.end
+                    if updated.start == shown.start {
+                        next.start = stored.start
+                    } else if updated.start < shown.start {
+                        // A round cannot start before the one ahead of it
+                        // ends, so this round becomes the first.
+                        next.end = shown.end
+                    }
                 }
                 self.events[index] = next
             })
@@ -279,7 +285,8 @@ struct EventCommands: Commands {
 /// same demo events and stays open. Add `--select=N` to select the Nth event,
 /// `--new` to show the New Event sheet, `--calendar` to open the end date's
 /// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
-/// slots or `--placed` to act as if the Slot 1 widget were on the desktop. A
+/// slots, `--placed` to act as if the Slot 1 widget were on the desktop or
+/// `--due` to make the repeating demo event due today. A
 /// popover is a window of its own: add `--screen` to take the picture off the
 /// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
@@ -331,9 +338,12 @@ enum Snapshot {
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
             make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 4),
         ]
+        events[4].recurrence = .yearly
         // Due on the first of the month and already past: it shows as the
         // round that ends on the first of next month.
-        let first = cal.date(from: cal.dateComponents([.year, .month], from: today))!
+        // `--due` makes it due today instead, to picture the end day.
+        let first = CommandLine.arguments.contains("--due")
+            ? today : cal.date(from: cal.dateComponents([.year, .month], from: today))!
         var rent = make("Rent", "banknote.fill", "#D43A8C", .gradient, left: 0, span: 0)
         rent.end = first
         rent.start = cal.date(byAdding: .month, value: -1, to: first)!

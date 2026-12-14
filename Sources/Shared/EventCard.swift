@@ -133,11 +133,11 @@ struct EventCard: View {
                 .lineLimit(wide ? 1 : 2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            if event.recurrence != nil {
+            if let recurrence = event.recurrence {
                 Image(systemName: "repeat")
                     .font(.system(size: 10, weight: .bold))
                     .opacity(0.7)
-                    .accessibilityLabel("Repeats")
+                    .accessibilityLabel("Repeats \(recurrence.label.lowercased())")
             }
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
@@ -268,6 +268,11 @@ struct EventStrip: View {
             Text(event.displayTitle)
                 .font(Face.title(12))
                 .lineLimit(1)
+            if event.recurrence != nil {
+                Image(systemName: "repeat")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .opacity(0.7)
+            }
             Spacer(minLength: 6)
             Text(h.value)
                 .font(Face.numeral(22))
