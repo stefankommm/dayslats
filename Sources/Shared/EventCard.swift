@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 // MARK: Design tokens
 //
@@ -36,17 +37,32 @@ extension Color {
         self.init(.sRGB, red: r, green: g, blue: b)
     }
 
+    /// Reads the hex digits and skips anything else, such as the leading "#".
+    /// Cards ask for this several times each time they are drawn, so it works
+    /// on the bytes and makes no objects.
     static func rgb(_ hex: String) -> (Double, Double, Double) {
-        var text = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("#") { text.removeFirst() }
-        var value: UInt64 = 0
-        Scanner(string: text).scanHexInt64(&value)
+        var value: UInt32 = 0
+        for byte in hex.utf8 {
+            switch byte {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"): value = value << 4 | UInt32(byte - UInt8(ascii: "0"))
+            case UInt8(ascii: "A")...UInt8(ascii: "F"): value = value << 4 | UInt32(byte - UInt8(ascii: "A") + 10)
+            case UInt8(ascii: "a")...UInt8(ascii: "f"): value = value << 4 | UInt32(byte - UInt8(ascii: "a") + 10)
+            default: continue
+            }
+        }
         return (
             Double((value >> 16) & 0xFF) / 255,
             Double((value >> 8) & 0xFF) / 255,
             Double(value & 0xFF) / 255
         )
     }
+}
+
+extension String {
+    /// True for a headline such as "Today", whose tail hangs under the line.
+    /// The cards pull the space under the number in, which numerals and "Done"
+    /// leave empty.
+    var hasDescender: Bool { contains { "gjpqy".contains($0) } }
 }
 
 extension CountdownEvent {
@@ -64,15 +80,37 @@ extension CountdownEvent {
 
     /// Laid over the part of a surface that stands for time still to come.
     /// Light surfaces are washed out, dark ones dimmed, and the darkest, which
-    /// cannot get visibly darker, are lifted instead.
+    /// cannot get visibly darker, are lifted instead. The palest, Fog, would
+    /// wash out to white and vanish on a light ground, so it is shaded.
     var remainderTint: Color {
-        if surfaceIsLight { return Color.white.opacity(0.5) }
         let (r, g, b) = Color.rgb(colorHex)
+        if surfaceIsLight { return min(r, g, b) > 0.8 ? Color.black.opacity(0.1) : Color.white.opacity(0.5) }
         return max(r, g, b) < 0.2 ? Color.white.opacity(0.16) : Color.black.opacity(0.34)
     }
 
     /// Type and mark colour that reads on the surface.
     var onSurface: Color { surfaceIsLight ? Stock.ink : .white }
+
+    /// The progress as a percentage says it: a year-long countdown with a
+    /// day to go is 99.7 % gone, and rounded that read "100 %" beside "1 day
+    /// left". It stops at 99 % until the countdown is over.
+    func shownProgress(at now: Date) -> Double {
+        let progress = progress(at: now)
+        return progress < 1 ? min(progress, 0.99) : 1
+    }
+
+    /// The event as one spoken sentence: "Rent, 18 days left, 42 percent
+    /// gone, repeats monthly". "Gone" as the cards say it: "done" is the
+    /// word for an event on its end day.
+    func spoken(at now: Date) -> String {
+        let h = headline(at: now)
+        var parts = [displayTitle, h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"]
+        if !isOver(at: now) {
+            parts.append(String(localized: "\(Int((shownProgress(at: now) * 100).rounded())) percent gone"))
+        }
+        if let recurrence { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
+        return parts.joined(separator: ", ")
+    }
 }
 
 // MARK: Card surface
@@ -82,6 +120,8 @@ extension CountdownEvent {
 struct EventSurface: View {
     let event: CountdownEvent
     let now: Date
+    /// See `EventCard.reveal`.
+    var reveal = 1.0
 
     var body: some View {
         GeometryReader { geo in
@@ -89,10 +129,67 @@ struct EventSurface: View {
                 event.surface
                 if event.style == .gradient {
                     event.remainderTint
-                        .frame(width: geo.size.width * (1 - event.progress(at: now)))
+                        .frame(width: geo.size.width * (1 - event.progress(at: now) * reveal))
                 }
             }
         }
+    }
+}
+
+// MARK: Marks
+
+/// A row of slats, lit up to `progress`. Animatable, so a change of progress
+/// runs along the row a slat at a time instead of fading them all at once.
+struct SlatRow: View, Animatable {
+    let count: Int
+    var progress: Double
+    var spacing: CGFloat = 2
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let filled = Int((progress * Double(count)).rounded(.down))
+        HStack(spacing: spacing) {
+            ForEach(0..<count, id: \.self) { index in
+                Rectangle().opacity(index < filled ? 1 : 0.28)
+            }
+        }
+        // Each slat switches on outright; the sweep is the animation.
+        .transaction(value: filled) { $0.animation = nil }
+    }
+}
+
+/// Rows of squares, lit in reading order up to `progress`. Animatable, like `SlatRow`.
+struct DotGrid: View, Animatable {
+    let columns: Int
+    let rows: Int
+    var progress: Double
+    /// The side of a square, or nil to share out the width.
+    var side: CGFloat? = nil
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let filled = Int((progress * Double(columns * rows)).rounded())
+        VStack(spacing: 2) {
+            ForEach(0..<rows, id: \.self) { row in
+                HStack(spacing: 2) {
+                    ForEach(0..<columns, id: \.self) { column in
+                        Rectangle()
+                            .opacity(row * columns + column < filled ? 1 : 0.28)
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(width: side, height: side)
+                    }
+                }
+            }
+        }
+        .transaction(value: filled) { $0.animation = nil }
     }
 }
 
@@ -105,10 +202,22 @@ struct EventCard: View {
     let now: Date
     /// True for the medium (wide) widget size.
     var wide = false
+    /// False in a widget whose surface macOS has taken away, as it does when
+    /// it fades the desktop's widgets behind a window or tints them.
+    var hasSurface = true
+    /// How much of the progress is drawn, from 0 to 1. The app raises it from
+    /// 0 as a card comes on show, so the marks fill up to today. The number
+    /// and the percentage always tell the truth.
+    var reveal = 1.0
 
     private var progress: Double { event.progress(at: now) }
-    private var ink: Color { event.onSurface }
-    private var headlineText: (value: String, unit: String) { event.headline(at: now) }
+    private var drawn: Double { progress * reveal }
+    /// The type colour. Without the surface, type picked to read on it could
+    /// be dark on a dark ground, so the system's own colour takes over.
+    private var ink: AnyShapeStyle {
+        hasSurface ? AnyShapeStyle(event.onSurface) : AnyShapeStyle(.primary)
+    }
+    private var headlineText: Headline { event.headline(at: now) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -124,6 +233,10 @@ struct EventCard: View {
         }
         .foregroundStyle(ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // One sentence for VoiceOver in place of the title, the number, its
+        // unit and every slat read out one by one.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(event.spoken(at: now))
     }
 
     private var header: some View {
@@ -133,32 +246,69 @@ struct EventCard: View {
                 .lineLimit(wide ? 1 : 2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
+            if let recurrence = event.recurrence {
+                Image(systemName: "repeat")
+                    .font(.system(size: 10, weight: .bold))
+                    .opacity(0.8)
+                    .accessibilityLabel("Repeats \(recurrence.phrase)")
+            }
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
                 .opacity(0.9)
+                .contentTransition(.symbolEffect(.replace))
+        }
+    }
+
+    /// Written the way the reader's region writes it: "42%", or "42 %".
+    private var percentText: String { event.shownProgress(at: now).formatted(.percent.precision(.fractionLength(0))) }
+
+    /// What the wide card has room for and the small one does not: the day
+    /// the event ends and how far along it is.
+    private var facts: some View {
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(event.endLabel(at: now))
+                .font(Face.title(13))
+            Text("\(percentText) gone")
+                .font(Face.text(12))
+                .contentTransition(.numericText(value: progress))
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    /// The big number. A word with a tail, "Today", is set a size down and
+    /// keeps the room under the line that the tail needs.
+    private func numeral(_ size: CGFloat) -> some View {
+        let tailed = headlineText.value.hasDescender
+        return Text(headlineText.value)
+            .font(Face.numeral(tailed ? size * 0.8 : size))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            // Where a change is animated, the digits roll to the new count.
+            .contentTransition(.numericText(value: Double(headlineText.value) ?? 0))
+            // DIN Condensed carries deep descender space below its numerals.
+            .padding(.bottom, tailed ? 0 : -size * 0.2)
+            // The part a tinted widget shows in the user's tint.
+            .widgetAccentable()
+    }
+
+    /// "days left". Nothing at all when there is no unit to show.
+    @ViewBuilder private var unit: some View {
+        if !headlineText.unit.isEmpty {
+            Text(headlineText.unit)
+                .font(Face.text(12))
+                .lineLimit(1)
         }
     }
 
     /// The number with its unit sitting on the same baseline.
-    private func numeralRow(size: CGFloat, showPercent: Bool = true) -> some View {
+    private func numeralRow(size: CGFloat) -> some View {
         HStack(alignment: .lastTextBaseline, spacing: 6) {
-            Text(headlineText.value)
-                .font(Face.numeral(size))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            Text(headlineText.unit)
-                .font(Face.text(12))
-                .lineLimit(1)
-                .opacity(0.85)
+            numeral(size)
+            unit
             Spacer(minLength: 0)
-            if wide && showPercent {
-                Text("\(Int((progress * 100).rounded()))%")
-                    .font(Face.text(12))
-                    .opacity(0.85)
-            }
+            if wide { facts }
         }
-        // DIN Condensed carries deep descender space below its numerals.
-        .padding(.bottom, -size * 0.2)
     }
 
     // MARK: Styles
@@ -167,63 +317,77 @@ struct EventCard: View {
     private var slatsBody: some View {
         let cap = wide ? 80 : 36
         let count = max(1, min(cap, event.spanDays))
-        let filled = Int((progress * Double(count)).rounded(.down))
         return VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 68)
-            HStack(spacing: count > 50 ? 1.5 : 2) {
-                ForEach(0..<count, id: \.self) { index in
-                    Rectangle().opacity(index < filled ? 1 : 0.28)
-                }
-            }
-            .frame(height: 24)
+            SlatRow(count: count, progress: drawn, spacing: count > 50 ? 1.5 : 2)
+                .frame(height: 24)
         }
     }
 
     private var gridBody: some View {
-        let columns = wide ? 24 : 12
-        let rows = 3
-        let filled = Int((progress * Double(columns * rows)).rounded())
-        return VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 56)
-            VStack(spacing: 2) {
-                ForEach(0..<rows, id: \.self) { row in
-                    HStack(spacing: 2) {
-                        ForEach(0..<columns, id: \.self) { column in
-                            Rectangle()
-                                .opacity(row * columns + column < filled ? 1 : 0.28)
-                                .aspectRatio(1, contentMode: .fit)
+            DotGrid(columns: wide ? 24 : 12, rows: 3, progress: drawn)
+        }
+    }
+
+    /// The surface is this style's progress bar. Without a surface, the card
+    /// draws a bar of its own, so the progress is not lost.
+    @ViewBuilder private var fillBody: some View {
+        if hasSurface {
+            numeralRow(size: 92)
+        } else {
+            VStack(alignment: .leading, spacing: 9) {
+                numeralRow(size: 68)
+                Rectangle()
+                    .opacity(0.28)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { geo in
+                            Rectangle().frame(width: geo.size.width * drawn)
                         }
                     }
-                }
+                    .frame(height: 24)
             }
         }
     }
 
-    private var fillBody: some View {
-        numeralRow(size: 92)
-    }
-
+    /// The wide dial has the ring where the other wide cards have their
+    /// facts. So the end date goes on the line under the number, after the
+    /// unit, where a three-digit count and a date with its year do not have
+    /// to share the width, and the ring says what its percentage is of.
     private var dialBody: some View {
         HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
-                Text(headlineText.value)
-                    .font(Face.numeral(wide ? 80 : 60))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .padding(.bottom, -(wide ? 80 : 60) * 0.2)
-                Text(headlineText.unit)
-                    .font(Face.text(12))
-                    .opacity(0.85)
-                    .padding(.top, 4)
+                numeral(wide ? 80 : 60)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    unit
+                    if wide {
+                        if !headlineText.unit.isEmpty { Text(verbatim: "·").font(Face.text(12)) }
+                        Text(event.endLabel(at: now))
+                            .font(Face.title(12))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.top, 4)
             }
             Spacer(minLength: 6)
             ZStack {
                 Circle().stroke(lineWidth: 11).opacity(0.28)
                 Circle()
-                    .trim(from: 0, to: max(0.001, progress))
+                    .trim(from: 0, to: max(0.001, drawn))
                     .stroke(style: StrokeStyle(lineWidth: 11, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
+                if wide {
+                    VStack(spacing: -1) {
+                        Text(percentText)
+                            .font(Face.title(15))
+                            .contentTransition(.numericText(value: progress))
+                        Text("gone")
+                            .font(Face.text(10.5))
+                    }
+                    .lineLimit(1)
+                }
             }
             .padding(5.5)
             .frame(width: wide ? 96 : 62, height: wide ? 96 : 62)
@@ -232,16 +396,13 @@ struct EventCard: View {
 
     private var numeralBody: some View {
         let size: CGFloat = wide ? 112 : 96
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(headlineText.value)
-                .font(Face.numeral(size))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .padding(.bottom, -size * 0.2)
-            Text(headlineText.unit)
-                .font(Face.text(12))
-                .opacity(0.85)
-                .padding(.top, 2)
+        return HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                numeral(size)
+                unit.padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+            if wide { facts }
         }
     }
 }
@@ -253,37 +414,62 @@ struct EventStrip: View {
     let event: CountdownEvent
     let now: Date
 
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
     var body: some View {
         let h = event.headline(at: now)
+        // A faded or tinted widget is drawn in one colour, where a solid strip
+        // and the type on it would run together. The strip is thinned out to
+        // a tint of the system's colour, and the type takes that colour whole.
+        let flat = renderingMode != .fullColor
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: event.symbol)
                 .font(.system(size: 11, weight: .bold))
                 .frame(width: 16)
-            Text(event.displayTitle)
-                .font(Face.title(12))
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                Text(event.displayTitle)
+                    .font(Face.title(12))
+                    .lineLimit(1)
+                if let recurrence = event.recurrence {
+                    Image(systemName: "repeat")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .opacity(0.7)
+                        .accessibilityLabel("Repeats \(recurrence.phrase)")
+                }
+            }
             Spacer(minLength: 6)
             Text(h.value)
-                .font(Face.numeral(22))
-                .padding(.bottom, -5)
-            Text(h.unit)
-                .font(Face.text(10))
-                .opacity(0.85)
-                .lineLimit(1)
-                .fixedSize()
+                .font(Face.numeral(h.value.hasDescender ? 19 : 22))
+                .padding(.bottom, h.value.hasDescender ? -1 : -5)
+            if !h.unit.isEmpty {
+                Text(h.unit)
+                    .font(Face.text(10))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
-        .foregroundStyle(event.onSurface)
+        .foregroundStyle(flat ? AnyShapeStyle(.primary) : AnyShapeStyle(event.onSurface))
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 34)
         .background {
             GeometryReader { geo in
+                let progress = event.progress(at: now)
                 ZStack(alignment: .trailing) {
-                    event.surface
-                    event.remainderTint
-                        .frame(width: geo.size.width * (1 - event.progress(at: now)))
+                    if flat {
+                        Color.primary.opacity(0.12)
+                        Color.primary.opacity(0.18)
+                            .frame(width: geo.size.width * progress)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        event.surface
+                        event.remainderTint
+                            .frame(width: geo.size.width * (1 - progress))
+                    }
                 }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 7))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(event.spoken(at: now))
     }
 }

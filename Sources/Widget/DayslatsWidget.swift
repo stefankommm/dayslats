@@ -3,7 +3,18 @@ import WidgetKit
 
 struct DayslatsEntry: TimelineEntry {
     let date: Date
+    /// The events as they stand at `date`, repeating ones on their current round.
     let events: [CountdownEvent]
+    /// The events file is there and could not be read: the widget says so,
+    /// not that its slot is empty, which would send someone to assign again.
+    var unreadable = false
+    static let unreadableHint = "Dayslats cannot read your events.\nOpen Dayslats to see why."
+
+    init(date: Date, events: [CountdownEvent], unreadable: Bool = false) {
+        self.unreadable = unreadable
+        self.date = date
+        self.events = events.map { $0.resolved(at: date) }
+    }
 }
 
 struct DayslatsProvider: TimelineProvider {
@@ -13,23 +24,46 @@ struct DayslatsProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (DayslatsEntry) -> Void) {
         let events = EventStore.load()
-        completion(DayslatsEntry(date: Date(), events: events.isEmpty ? [EventStore.sample] : events))
+        // The sample is for the widget gallery only: on the desktop, no events
+        // means an empty widget, not somebody else's countdown.
+        completion(DayslatsEntry(
+            date: Date(), events: events.isEmpty && context.isPreview ? [EventStore.sample] : events))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<DayslatsEntry>) -> Void) {
-        let events = EventStore.load()
         let now = Date()
+        // A file that cannot be read may be readable later: look again in an hour.
+        let events: [CountdownEvent]
+        do {
+            events = try EventStore.read() ?? []
+        } catch {
+            completion(Timeline(
+                entries: [DayslatsEntry(date: now, events: [], unreadable: true)],
+                policy: .after(now.addingTimeInterval(3600))))
+            return
+        }
+        // Nothing to count: one entry, and no more work until the app saves
+        // an event and reloads the widgets.
+        guard !events.isEmpty else {
+            completion(Timeline(entries: [DayslatsEntry(date: now, events: events)], policy: .never))
+            return
+        }
         let cal = Calendar.current
         // One entry now, then one at the top of each of the next 24 hours, so the
         // day count flips at midnight and the percentage keeps moving.
         let nextHour = cal.nextDate(
             after: now, matching: DateComponents(minute: 0, second: 0),
             matchingPolicy: .nextTime) ?? now.addingTimeInterval(3600)
-        var entries = [DayslatsEntry(date: now, events: events)]
-        for hour in 0..<24 {
-            entries.append(DayslatsEntry(
-                date: nextHour.addingTimeInterval(Double(hour) * 3600), events: events))
-        }
+        let last = nextHour.addingTimeInterval(23 * 3600)
+        var dates = Set((0..<24).map { nextHour.addingTimeInterval(Double($0) * 3600) })
+        // And one the moment an event ends, where that is not on the hour, so
+        // it reads "Done" or "Today" without waiting for the hour. The end is
+        // that of the round a repeating event is on now, and of the round it
+        // will be on by the last entry. Rolling over, and Next up moving on,
+        // happen at midnight, which is one of the hours above.
+        let ends = events.flatMap { [$0.resolved(at: now).end, $0.resolved(at: last).end] }
+        dates.formUnion(ends.filter { $0 > now && $0 < last })
+        let entries = ([now] + dates.sorted()).map { DayslatsEntry(date: $0, events: events) }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
 }
@@ -55,14 +89,18 @@ struct EmptyHint: View {
 
 struct SingleEventView: View {
     @Environment(\.widgetFamily) private var family
+    /// False while macOS draws the widget faded or tinted, without its colour.
+    @Environment(\.showsWidgetContainerBackground) private var hasSurface
     let event: CountdownEvent?
     let date: Date
     let hint: String
 
     var body: some View {
         if let event {
-            EventCard(event: event, now: date, wide: family != .systemSmall)
+            EventCard(event: event, now: date, wide: family != .systemSmall, hasSurface: hasSurface)
                 .containerBackground(for: .widget) { EventSurface(event: event, now: date) }
+                // A click opens the app on this event.
+                .widgetURL(event.link)
         } else {
             EmptyHint(text: hint)
                 .containerBackground(.fill.tertiary, for: .widget)
@@ -76,17 +114,38 @@ struct ListView: View {
 
     var body: some View {
         let limit = family == .systemLarge ? 8 : 3
-        let events = Array(EventStore.sorted(entry.events, at: entry.date).prefix(limit))
+        let all = EventStore.sorted(entry.events, at: entry.date)
+        let events = Array(all.prefix(limit))
         Group {
             if events.isEmpty {
-                EmptyHint(text: "Add an event in Dayslats")
+                EmptyHint(text: entry.unreadable ? DayslatsEntry.unreadableHint : "Add an event in Dayslats.")
             } else {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(events) { event in
-                        EventStrip(event: event, now: entry.date)
+                        // A click on a row opens the app on that event. The
+                        // gap between two rows is part of the rows either
+                        // side of it: a click there used to open the app on
+                        // nothing in particular.
+                        Link(destination: event.link) {
+                            EventStrip(event: event, now: entry.date)
+                                .padding(.vertical, 3)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                    // Says so when the list is longer than the widget.
+                    if all.count > events.count {
+                        Text(Counted.text(
+                            "list.more", all.count - events.count,
+                            one: "+%lld more in Dayslats", other: "+%lld more in Dayslats"))
+                            .font(Face.text(10))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 2)
+                            .padding(.top, 3)
                     }
                     Spacer(minLength: 0)
                 }
+                // The rows stand where they stood before their gaps were theirs.
+                .padding(.vertical, -3)
             }
         }
         .containerBackground(.fill.tertiary, for: .widget)
@@ -102,11 +161,13 @@ private func slotConfiguration(_ slot: Int) -> some WidgetConfiguration {
         SingleEventView(
             event: entry.events.first { $0.slot == slot },
             date: entry.date,
-            hint: "Slot \(slot) is empty.\nIn Dayslats, set up a widget for an event and choose Slot \(slot).")
+            hint: entry.unreadable
+                ? DayslatsEntry.unreadableHint
+                : "Slot \(slot) is empty.\nIn Dayslats, assign an event to Slot \(slot).")
     }
     // Plain strings on purpose: WidgetKit crashes on interpolated (formatted) text here.
     .configurationDisplayName(String("Slot \(slot)"))
-    .description(String("Always the event you gave Slot \(slot) in Dayslats."))
+    .description(String("Always the event you assign to Slot \(slot) in Dayslats."))
     .supportedFamilies([.systemSmall, .systemMedium])
 }
 
@@ -119,13 +180,12 @@ struct NextUpWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "local.dayslats.next", provider: DayslatsProvider()) { entry in
             SingleEventView(
-                event: EventStore.sorted(entry.events, at: entry.date)
-                    .first { !$0.isOver(at: entry.date) },
+                event: EventStore.nextUp(entry.events, at: entry.date),
                 date: entry.date,
-                hint: "Nothing coming up.\nAdd an event in Dayslats")
+                hint: entry.unreadable ? DayslatsEntry.unreadableHint : "Nothing coming up.\nAdd an event in Dayslats.")
         }
         .configurationDisplayName("Next up")
-        .description("Changes by itself: always the event that ends soonest. For one fixed event, use a Slot widget.")
+        .description("Changes by itself: always the event that ends soonest. For one fixed event, use a slot widget.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

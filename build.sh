@@ -10,7 +10,8 @@ TARGET="arm64-apple-macos14.0"
 APP="build/Dayslats.app"
 APPEX="$APP/Contents/PlugIns/DayslatsWidget.appex"
 DMGBUILD_VERSION="2.0.0"
-SWIFT_FLAGS=(-O -swift-version 5 -parse-as-library -target "$TARGET")
+# -wmo optimises across files: a quicker build and a slightly smaller binary.
+SWIFT_FLAGS=(-O -wmo -swift-version 5 -parse-as-library -target "$TARGET")
 
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APPEX/Contents/MacOS"
@@ -28,6 +29,12 @@ swiftc "${SWIFT_FLAGS[@]}" -application-extension \
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
 cp Resources/Widget-Info.plist "$APPEX/Contents/Info.plist"
 
+# The words that change with a count, per language. The widget is a bundle of
+# its own and looks in its own copy.
+mkdir -p "$APPEX/Contents/Resources"
+cp -R Resources/*.lproj "$APP/Contents/Resources/"
+cp -R Resources/*.lproj "$APPEX/Contents/Resources/"
+
 echo "==> Icon"
 ICONSET="build/AppIcon.iconset"
 mkdir -p "$ICONSET"
@@ -37,6 +44,9 @@ for s in 16 32 128 256 512; do
   sips -z $((s * 2)) $((s * 2)) build/icon-1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+
+# Local symbols are not needed to run; without them the download is under half the size.
+strip -x "$APP/Contents/MacOS/Dayslats" "$APPEX/Contents/MacOS/DayslatsWidget"
 
 echo "==> Signing (ad hoc, for this Mac only)"
 codesign --force --sign - --entitlements Resources/Widget.entitlements "$APPEX"
@@ -49,6 +59,10 @@ if [ "${1:-}" = "install" ]; then
   pkill -x Dayslats 2>/dev/null || true
   rm -rf /Applications/Dayslats.app
   cp -R "$APP" /Applications/Dayslats.app
+  # A widget process from the old copy would keep running, and the system
+  # throws away what it draws once its version no longer matches the app on
+  # disk: widgets freeze, and a newly added or resized one stays blank.
+  pkill -x DayslatsWidget 2>/dev/null || true
   open /Applications/Dayslats.app
 fi
 

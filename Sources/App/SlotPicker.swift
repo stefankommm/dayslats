@@ -47,6 +47,16 @@ struct SlotPicker: View {
                 .padding(.bottom, 9)
                 .accessibilityAddTraits(.isHeader)
             ForEach(slots, id: \.self) { row($0) }
+            // "Replaces" could be read as the other event going altogether.
+            if slots.contains(where: { $0 != event.slot && model.occupant(of: $0) != nil }) {
+                Text("A replaced event stays in your list, without a slot.")
+                    .font(Face.text(11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 7)
+                    .padding(.bottom, 3)
+            }
         }
         .padding(8)
         .frame(width: width)
@@ -85,9 +95,10 @@ struct SlotPicker: View {
             pick(slot)
         } label: {
             HStack(spacing: 10) {
-                tile(occupant)
+                SlotTile(occupant: occupant, fillable: true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Slot \(slot)")
+                    // The shelf's line: which slot, and what its widget is doing.
+                    Text(heading(slot, occupied: occupant != nil))
                         .font(Face.title(12.5))
                     Text(caption(slot, occupant: occupant, current: current))
                         .font(Face.text(11))
@@ -97,11 +108,13 @@ struct SlotPicker: View {
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: 8)
-                if current {
-                    // The dock's green tick once the widget is out to show it;
-                    // until then an empty ring, since nothing is showing yet.
+                if occupant != nil {
+                    // The shelf's marks, on every slot that holds an event: a
+                    // green tick where the widget is out and showing it, so a
+                    // choice that changes the desktop at once can be told
+                    // from one that does not; a dashed ring until then.
                     let placed = model.placedSlots.contains(slot)
-                    Image(systemName: placed ? "checkmark.circle.fill" : "circle")
+                    Image(systemName: placed ? "checkmark.circle.fill" : "circle.dashed")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(placed ? Color.green : Color.primary.opacity(0.45))
                 }
@@ -111,13 +124,15 @@ struct SlotPicker: View {
             // Where the event is now is outlined; where it would go is filled.
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color.primary.opacity(current ? 0.04 : lit ? glow : 0)))
+                    .fill(Color.primary.opacity(current ? 0.04 : lit ? glow : 0))
+                    .animation(Motion.hover, value: lit))
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(Color.primary.opacity(current ? 0.09 : 0), lineWidth: 1))
+            .contrastEdge(RoundedRectangle(cornerRadius: 9, style: .continuous), shown: current || lit)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy(scale: 0.98))
         .onHover { inside in
             if inside {
                 keyed.wrappedValue = false
@@ -127,52 +142,38 @@ struct SlotPicker: View {
             }
         }
         // A long event name is cut short in the row.
-        .help(caption(slot, occupant: occupant, current: current))
+        .help(heading(slot, occupied: occupant != nil) + ". " + caption(slot, occupant: occupant, current: current))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Slot \(slot), \(spoken(slot, occupant: occupant, current: current))")
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 
-    /// What the slot holds, drawn the way the sidebar draws an event: its icon
-    /// on its colour. An empty slot is a dashed outline.
-    private func tile(_ occupant: CountdownEvent?) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return Group {
-            if let occupant {
-                Image(systemName: occupant.symbol)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(occupant.onSurface)
-                    .frame(width: 30, height: 30)
-                    .background(occupant.surface)
-                    .clipShape(shape)
-                    .overlay(shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
-            } else {
-                Image(systemName: "plus")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.55))
-                    .frame(width: 30, height: 30)
-                    .background(Color.primary.opacity(0.04))
-                    .clipShape(shape)
-                    .overlay(
-                        shape.strokeBorder(
-                            Color.primary.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-            }
-        }
-        .accessibilityHidden(true)
+    private func caption(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
+        if current { return String(localized: "This event is here now") }
+        if let occupant { return String(localized: "Replaces \(occupant.displayTitle)") }
+        // The one choice that shows the event at once and takes nothing away.
+        return model.placedSlots.contains(slot)
+            ? String(localized: "Empty · shows it straight away") : String(localized: "Empty")
     }
 
-    private func caption(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
+    /// "Slot 1 · Showing": the widget's side of it beside the number, in
+    /// words, so that the tick and the ring are not the only way to tell.
+    private func heading(_ slot: Int, occupied: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
-        if current { return placed ? "Showing now" : "Assigned · not yet added" }
-        if let occupant { return "Replaces \(occupant.displayTitle)" }
-        return placed ? "Available · already added" : "Available · not yet added"
+        // As on the shelf: an empty slot with no widget out is only its number.
+        if !occupied && !placed { return String(localized: "Slot \(slot)") }
+        let status = occupied && placed ? String(localized: "Showing")
+            : placed ? String(localized: "Placed") : String(localized: "Not placed")
+        return String(localized: "Slot \(slot)") + " · " + status
     }
 
     private func spoken(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
-        if current { return placed ? "showing this event now" : "assigned to this event, widget not yet added" }
-        if let occupant { return "replaces \(occupant.displayTitle)" }
-        return placed ? "available, widget already added" : "available, widget not yet added"
+        if current { return placed ? "showing this event now" : "this event is assigned here, widget not placed yet" }
+        if let occupant {
+            return "replaces \(occupant.displayTitle), " + (placed ? "which its widget is showing now" : "widget not placed yet")
+        }
+        return placed ? "empty, widget placed" : "empty, widget not placed yet"
     }
 
     // MARK: Choosing
@@ -206,6 +207,45 @@ struct SlotPicker: View {
     }
 }
 
+/// What a slot holds, drawn the way the sidebar draws an event: its icon on its
+/// colour. An empty slot is a dashed outline.
+struct SlotTile: View {
+    let occupant: CountdownEvent?
+    var side: CGFloat = 30
+    /// Draws a plus in the empty slot, where a click would fill it.
+    var fillable = false
+    @Environment(\.strongEdges) private var strongEdges
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: side * 4 / 15, style: .continuous)
+        Group {
+            if let occupant {
+                Image(systemName: occupant.symbol)
+                    .font(.system(size: side * 0.4, weight: .bold))
+                    .foregroundStyle(occupant.onSurface)
+                    .frame(width: side, height: side)
+                    .background(occupant.surface)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+            } else {
+                shape.fill(Color.primary.opacity(0.04))
+                    .frame(width: side, height: side)
+                    .overlay {
+                        if fillable {
+                            Image(systemName: "plus")
+                                .font(.system(size: side / 3, weight: .semibold))
+                                .foregroundStyle(Color.primary.opacity(0.55))
+                        }
+                    }
+                    .overlay(
+                        shape.strokeBorder(
+                            Color.primary.opacity(strongEdges ? 0.65 : 0.32), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// The app's own small button: a quiet grey lozenge that darkens under the
 /// pointer, darker when pressed or while the popover it opened is up.
 struct DockButton: View {
@@ -228,7 +268,7 @@ struct DockButton: View {
                 if chevron {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quiet)
                         .accessibilityHidden(true)
                 }
             }
@@ -246,9 +286,13 @@ struct DockButton: View {
         func makeBody(configuration: Configuration) -> some View {
             let fill = configuration.isPressed ? 0.16 : held ? 0.13 : lifted ? 0.1 : 0.06
             return configuration.label
-                .background(Color.primary.opacity(fill))
+                .background(Color.primary.opacity(fill).animation(Motion.hover, value: fill))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
+                .animation(Motion.press) {
+                    $0.scaleEffect(configuration.isPressed && !Motion.still ? 0.96 : 1)
+                }
         }
     }
 }

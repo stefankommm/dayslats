@@ -5,11 +5,20 @@ import WidgetKit
 final class AppModel: ObservableObject {
     @Published var events: [CountdownEvent] {
         didSet {
-            guard events != oldValue, !Snapshot.isDemo else { return }
+            guard events != oldValue else { return }
+            history.record(from: oldValue, to: events)
+            guard !Snapshot.isDemo else { return }
             scheduleSave()
         }
     }
-    @Published var selection: CountdownEvent.ID?
+    @Published var selection: CountdownEvent.ID? {
+        didSet {
+            // Kept for the next launch, which opens on the same event.
+            guard selection != oldValue, !Snapshot.isDemo else { return }
+            UserDefaults.standard.set(selection?.uuidString, forKey: Self.selectionKey)
+        }
+    }
+    private static let selectionKey = "selectedEvent"
     @Published var now = Date()
     /// The event being set up in the "New Event" sheet. Nothing is saved until it is added.
     @Published var draft: CountdownEvent?
@@ -17,10 +26,49 @@ final class AppModel: ObservableObject {
     @Published var pendingDelete: CountdownEvent.ID?
     /// Its name, kept so the dialog still reads right while it closes.
     private(set) var pendingDeleteTitle = ""
+    /// The event last deleted, kept so its studio still shows it while it fades out.
+    private var lastDeleted: CountdownEvent?
     /// Slots whose widget is out on the desktop or in Notification Centre.
     @Published var placedSlots: Set<Int> = []
     /// Bumped to hand keyboard focus back to the sidebar.
     @Published var sidebarFocusRequests = 0
+    /// Counted up to open the slot picker from the Event menu when every slot is taken.
+    @Published var slotPickerRequests = 0
+    /// Set with it, for a window that the request itself had to open: its
+    /// studio is not there yet to hear the count change.
+    var slotPickerPending = false
+    /// What is typed for a custom repeat in the New Event sheet is not a
+    /// count it can have: Add Event waits for one.
+    @Published var draftRepeatRefused = false
+    /// Bumped to put the cursor in the selected event's name.
+    @Published var renameRequests = 0
+    /// View > Hide Sidebar.
+    @Published var sidebarHidden = false
+    /// Something went wrong with the events file that the user should hear
+    /// of: shown once, as an alert.
+    @Published var problem: StoreProblem?
+    /// Set for as long as changes are not reaching the disk, and shown in the
+    /// window all that time: an alert, once dismissed, is forgotten.
+    @Published private(set) var notSaving: NotSaving?
+
+    enum StoreProblem: Equatable {
+        /// The file could not be read. A copy was put next to it, unless that failed too.
+        case unreadable(copy: URL?)
+        case notSaved(String)
+    }
+
+    enum NotSaving: Equatable {
+        /// The events file can be neither read nor copied aside, so it is
+        /// left as it is.
+        case fileKept
+        /// The last write failed. The next change, or leaving the app, tries again.
+        case failed
+    }
+
+    /// Edit > Undo. Told of every change to `events`.
+    private(set) lazy var history = EventHistory(
+        read: { [unowned self] in self.events },
+        write: { [unowned self] old, current in self.restore(old, replacing: current) })
     /// A "New Event" asked for while the window was closed; it opens with the window.
     private var newEventWaitingForWindow = false
 
@@ -29,37 +77,151 @@ final class AppModel: ObservableObject {
 
     private var lastDraft = CountdownEvent()
     private var pendingSave: DispatchWorkItem?
+    /// True from a change until it is on disk. A failed write leaves it set,
+    /// so leaving or quitting the app tries again.
+    private var unsaved = false
+    /// False while the events file is one that could not be read and could
+    /// not be copied aside: writing would destroy the only copy.
+    private var canSave = true
+    /// True from a failed write until one works: the failure is said once.
+    private var saveFailed = false
 
     private var timer: Timer?
+    private var placementWatch: Timer?
 
     init() {
-        var loaded = Snapshot.isDemo ? Snapshot.demoEvents : EventStore.load()
-        if !Snapshot.isDemo, loaded.isEmpty, !FileManager.default.fileExists(atPath: EventStore.fileURL.path) {
-            loaded = [EventStore.sample]
-            EventStore.save(loaded)
+        var loaded: [CountdownEvent] = []
+        var found: StoreProblem?
+        if Snapshot.isDemo {
+            loaded = Snapshot.demoEvents
+            if Snapshot.showsProblem {
+                found = .unreadable(
+                    copy: EventStore.fileURL.deletingLastPathComponent()
+                        .appendingPathComponent("events-unreadable-2026-12-14T031500.json"))
+            }
+        } else {
+            do {
+                if let stored = try EventStore.read() {
+                    loaded = stored
+                } else {
+                    // No file yet: the first launch.
+                    loaded = [EventStore.sample]
+                    unsaved = true
+                }
+            } catch {
+                // Not taken for an empty list. A save would write over a file
+                // that may still be mended: only once a copy of it is safely
+                // next to it.
+                let copy = EventStore.keepUnreadableFile()
+                canSave = copy != nil
+                found = .unreadable(copy: copy)
+            }
         }
         events = loaded
+        problem = found
+        if !canSave { notSaving = .fileKept }
         let sorted = EventStore.sorted(loaded, at: Date())
-        selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil } ?? sorted.first)?.id
+        // The event that was open last time, if it is still there.
+        let last = Snapshot.isDemo ? nil : UserDefaults.standard.string(forKey: Self.selectionKey)
+            .flatMap { id in sorted.first { $0.id.uuidString == id } }
+        selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil }
+            ?? last ?? sorted.first)?.id
         newEventWaitingForWindow = Snapshot.opensNew
-        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
         let center = NotificationCenter.default
         center.addObserver(
+            forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.syncClock() }
+        center.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.saveNow() }
+        center.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.saveNow() }
         // Coming back to the app, say after dragging a widget out or after sleep.
         center.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.refresh() }
         refreshPlacements()
+        restartWidgetsAfterUpdate()
+        Preferences.shared.applyAtLaunch()
         Snapshot.scheduleIfRequested()
+        if unsaved {
+            // The first launch's sample event.
+            saveNow()
+        } else if !Snapshot.isDemo, !loaded.isEmpty {
+            // A widget that last found no events is not asking again by itself.
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    /// Replacing the app leaves the old copy's widget process running, and the
+    /// system discards what that process draws because its version no longer
+    /// matches the app on disk: placed widgets freeze, and one that is added
+    /// or resized stays blank. So the first launch of a new copy stops the old
+    /// process; the system starts the new one when it next needs a widget.
+    private func restartWidgetsAfterUpdate() {
+        guard !Snapshot.isDemo, let executable = Bundle.main.executableURL,
+              let modified = try? executable.resourceValues(forKeys: [.contentModificationDateKey])
+                  .contentModificationDate
+        else { return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let stamp = "\(version) \(modified.timeIntervalSince1970)"
+        let key = "widgetsRestartedFor"
+        guard UserDefaults.standard.string(forKey: key) != stamp else { return }
+        let pkill = Process()
+        pkill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        pkill.arguments = ["-U", String(getuid()), "-x", "DayslatsWidget"]
+        // No widget process running is fine: there is nothing stale to stop.
+        guard (try? pkill.run()) != nil else { return }
+        pkill.waitUntilExit()
+        UserDefaults.standard.set(stamp, forKey: key)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func refresh() {
         now = Date()
         refreshPlacements()
+    }
+
+    /// Runs the minute clock only while the window can be seen. Closed,
+    /// minimised, hidden or covered by other windows, there is nothing to
+    /// redraw, and the app sleeps until it is looked at again.
+    private func syncClock() {
+        let onShow = mainWindowIsOpen && NSApplication.shared.occlusionState.contains(.visible)
+        if onShow, timer == nil {
+            refresh()
+            // Only the time: which widgets are placed is asked on coming into
+            // view and on coming back to the app, not every minute.
+            // The placements too: a widget dragged out beside the open
+            // window gets its tick without a click on the app.
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.now = Date() }
+            // While a slot waits for its widget, look for it every few
+            // seconds: dragged out beside the open window, it gets its tick
+            // without a click on the app.
+            // After ten minutes in view it stops looking; coming back to the
+            // app or to the window asks again.
+            var looks = 0
+            let watch = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
+                looks += 1
+                guard looks <= 150 else { return }
+                guard let self, self.events.contains(where: { event in
+                    event.slot.map { !self.placedSlots.contains($0) } ?? false
+                }) else { return }
+                self.refreshPlacements()
+            }
+            watch.tolerance = 1
+            RunLoop.main.add(watch, forMode: .common)
+            placementWatch = watch
+            // Lets macOS fire it together with other timers instead of waking for this one.
+            timer.tolerance = 5
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        } else if !onShow, timer != nil {
+            timer?.invalidate()
+            timer = nil
+            placementWatch?.invalidate()
+            placementWatch = nil
+        }
     }
 
     /// Asks WidgetKit which slot widgets the user has placed.
@@ -82,12 +244,16 @@ final class AppModel: ObservableObject {
     /// The window is up. A sheet has nothing to attach to before that.
     func windowAppeared() {
         mainWindowIsOpen = true
+        syncClock()
         guard newEventWaitingForWindow else { return }
         newEventWaitingForWindow = false
         DispatchQueue.main.async { [weak self] in self?.beginDraft() }
     }
 
-    func windowClosed() { mainWindowIsOpen = false }
+    func windowClosed() {
+        mainWindowIsOpen = false
+        syncClock()
+    }
 
     /// True from the window appearing until it is closed. Minimising it or
     /// hiding the app leaves it open: bringing it back does not make it
@@ -95,20 +261,90 @@ final class AppModel: ObservableObject {
     private var mainWindowIsOpen = false
 
     /// Typing a name or dragging in the colour picker changes the events many
-    /// times a second, so writes to disk and widget reloads wait for a pause.
+    /// times a second, so writes to disk and widget reloads wait for a pause:
+    /// long enough that a name typed with ordinary pauses is one reload, not
+    /// one per word. Leaving the app saves at once, so a widget on the desktop
+    /// is never behind when it is looked at.
     private func scheduleSave() {
+        unsaved = true
         pendingSave?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveNow() }
         pendingSave = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
     private func saveNow() {
-        guard pendingSave != nil else { return }
         pendingSave?.cancel()
         pendingSave = nil
-        EventStore.save(events)
+        guard unsaved, canSave else { return }
+        if let error = EventStore.save(events) {
+            // `unsaved` stays set, so the next change, leaving the app or
+            // quitting it tries again. Said once, not after every try.
+            if !saveFailed { problem = .notSaved(error.localizedDescription) }
+            saveFailed = true
+            notSaving = .failed
+            return
+        }
+        saveFailed = false
+        notSaving = nil
+        unsaved = false
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Tries again to copy aside an events file that could be neither read
+    /// nor copied: the disk may have been full, or the folder locked. Saving
+    /// starts once a copy of whatever is there is safe, or the file is gone.
+    ///
+    /// A file that could not be read for want of permission can be read once
+    /// that is put right, and then it is the list: saved over, the events in
+    /// it would be left only in a copy named as unreadable. What was changed
+    /// in the window meanwhile was never saved, as the strip said.
+    func retryKeepingFile() {
+        guard notSaving == .fileKept else { return }
+        // Nil both for a file that still cannot be read and for none at all.
+        if let stored = try? EventStore.read() {
+            withAnimation(Motion.settle) {
+                events = stored
+                if !stored.contains(where: { $0.id == selection }) { selection = sortedEvents.first?.id }
+            }
+            pendingDelete = nil
+            // Undo would put back the list the window had, over the file's.
+            history.forget()
+            pendingSave?.cancel()
+            unsaved = false
+            canSave = true
+            notSaving = nil
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+        if FileManager.default.fileExists(atPath: EventStore.fileURL.path),
+            EventStore.keepUnreadableFile() == nil {
+            // Still no copy: the strip stays, and says so the only way it can.
+            NSSound.beep()
+            return
+        }
+        canSave = true
+        notSaving = nil
+        saveNow()
+    }
+
+    // MARK: Undo
+
+    /// The window's undo manager: Edit > Undo.
+    func use(_ undoManager: UndoManager?) { history.undoManager = undoManager }
+
+    /// Undo or redo putting a list of events back.
+    private func restore(_ old: [CountdownEvent], replacing current: [CountdownEvent]) {
+        withAnimation(Motion.settle) {
+            events = old
+            // Shows what came back or changed, rather than leaving it off screen.
+            if let id = EventHistory.eventToShow(in: old, replacing: current, selection: selection) {
+                selection = id
+            }
+            if let id = selection, !old.contains(where: { $0.id == id }) { selection = sortedEvents.first?.id }
+        }
+        // A delete dialog for an event that is no longer there has nothing to ask.
+        if let id = pendingDelete, !old.contains(where: { $0.id == id }) { pendingDelete = nil }
     }
 
     func requestDelete(_ id: CountdownEvent.ID) {
@@ -129,19 +365,34 @@ final class AppModel: ObservableObject {
 
     /// ⌘⌫. In a text field it stays what it always is, delete to the start of
     /// the line; anywhere else in the window it asks to delete the event.
+    /// Chosen from the menu with the pointer it always means the event: the
+    /// menu item says "Delete Event", and must not eat the name instead.
     func deleteCommand() {
         let key = NSApp.keyWindow
-        if let text = key?.firstResponder as? NSText, text.isEditable {
+        if NSApp.currentEvent?.type == .keyDown,
+            let text = key?.firstResponder as? NSText, text.isEditable {
             text.doCommand(by: #selector(NSText.deleteToBeginningOfLine(_:)))
             return
         }
-        // Not from a date popover, the colour panel or the New Event sheet.
-        guard key?.canBecomeMain == true, draft == nil, let id = selection else { return }
+        // Not from a date popover, the colour panel, the New Event sheet or Settings.
+        guard key?.canBecomeMain == true, key?.isSettings != true, draft == nil, let id = selection
+        else { return }
         requestDelete(id)
     }
 
+    /// A click on a widget arrives as `dayslats://event/<id>`: show that
+    /// event. A New Event sheet or a delete dialog that is up would cover it,
+    /// and is about something else, so it is put away first.
+    func open(_ link: URL) {
+        guard let id = CountdownEvent.id(from: link), events.contains(where: { $0.id == id }) else { return }
+        draft = nil
+        pendingDelete = nil
+        select(id)
+        sidebarFocusRequests += 1
+    }
+
     func select(_ id: CountdownEvent.ID?) {
-        withAnimation(.snappy(duration: 0.3)) { selection = id }
+        withAnimation(Motion.settle) { selection = id }
     }
 
     /// Moves the selection up or down the sidebar order.
@@ -162,11 +413,19 @@ final class AppModel: ObservableObject {
         let used = Set(events.map { $0.colorHex.uppercased() })
         let palette = Stock.all.map(\.hex)
         event.colorHex = palette.first { !used.contains($0) } ?? palette[events.count % palette.count]
+        event.style = Preferences.shared.newEventStyle
         // Counted from this moment, so a new countdown starts with nothing used up.
         event.end = Calendar.current.date(byAdding: .month, value: 1, to: event.start) ?? event.end
         event.start = Date()
+        if Snapshot.customRepeat { event.recurrence = Recurrence(every: 2, unit: .week) }
         draftSlotOffer = firstFreeSlot
-        event.slot = draftSlotOffer
+        draftRepeatRefused = false
+        // The box starts ticked for the first widget of all, and where an
+        // empty widget is already out to show the event. Otherwise it is left
+        // to the user: there are only four slots, and ticking it every time
+        // used them up on events nobody meant to put on the desktop.
+        let first = !events.contains { $0.slot != nil }
+        event.slot = draftSlotOffer.flatMap { first || placedSlots.contains($0) ? $0 : nil }
         lastDraft = event
         draft = event
     }
@@ -174,12 +433,15 @@ final class AppModel: ObservableObject {
     func commitDraft() {
         guard var event = draft else { return }
         event.title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !event.title.isEmpty else { return }
+        guard !event.title.isEmpty, !draftRepeatRefused else { return }
         lastDraft = event
         draft = nil
         if let slot = event.slot, occupant(of: slot) != nil { event.slot = firstFreeSlot }
-        events.append(event)
-        selection = event.id
+        // The new row slides into its place in the list as the sheet leaves.
+        withAnimation(Motion.settle) {
+            events.append(event)
+            selection = event.id
+        }
     }
 
     /// Falls back to the last draft so the sheet keeps its content while closing.
@@ -199,9 +461,27 @@ final class AppModel: ObservableObject {
         return free.first { placedSlots.contains($0) } ?? free.first
     }
 
+    var selectedEvent: CountdownEvent? { selection.flatMap { id in events.first { $0.id == id } } }
+
+    /// A second event like this one, without its widget.
+    func duplicate(_ id: CountdownEvent.ID) {
+        guard var copy = events.first(where: { $0.id == id }) else { return }
+        copy.id = UUID()
+        copy.title = String(localized: "\(copy.displayTitle) copy")
+        copy.slot = nil
+        // The new row slides into its place in the list.
+        withAnimation(Motion.settle) {
+            events.append(copy)
+            selection = copy.id
+        }
+    }
+
     func delete(_ id: CountdownEvent.ID) {
-        events.removeAll { $0.id == id }
-        if selection == id { selection = sortedEvents.first?.id }
+        lastDeleted = events.first { $0.id == id }
+        withAnimation(Motion.settle) {
+            events.removeAll { $0.id == id }
+            if selection == id { selection = sortedEvents.first?.id }
+        }
     }
 
     /// Gives a slot to one event and takes it away from whichever event had it.
@@ -220,11 +500,14 @@ final class AppModel: ObservableObject {
     func binding(for id: CountdownEvent.ID) -> Binding<CountdownEvent>? {
         guard events.contains(where: { $0.id == id }) else { return nil }
         return Binding(
-            get: { self.events.first { $0.id == id } ?? CountdownEvent() },
+            get: {
+                let gone = self.lastDeleted.flatMap { $0.id == id ? $0 : nil }
+                let event = self.events.first { $0.id == id } ?? gone ?? CountdownEvent()
+                return event.resolved(at: self.now)
+            },
             set: { updated in
-                if let index = self.events.firstIndex(where: { $0.id == id }) {
-                    self.events[index] = updated
-                }
+                guard let index = self.events.firstIndex(where: { $0.id == id }) else { return }
+                self.events[index] = self.events[index].saving(updated, at: self.now)
             })
     }
 }
@@ -237,18 +520,38 @@ struct DayslatsApp: App {
         Window("Dayslats", id: "main") {
             ContentView()
                 .environmentObject(model)
-                .frame(minWidth: 860, minHeight: 560)
+                .frame(minWidth: 860, minHeight: 640)
+                // A click on a widget.
+                .onOpenURL { model.open($0) }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 880, height: 720)
+        .defaultSize(width: 880, height: 780)
         .commands { EventCommands(model: model) }
+
+        // Brings the Settings… item (⌘,) to the app menu with it.
+        Settings { SettingsView() }
     }
 }
 
-/// File menu: New Event (⌘N) and Delete Event (⌘⌫).
+extension NSWindow {
+    /// True for the window SwiftUI makes for the `Settings` scene.
+    var isSettings: Bool { identifier?.rawValue.contains("Settings") == true }
+}
+
+/// File > New Event (⌘N), an Event menu for the selected event, View > Hide
+/// Sidebar, the app menu's About item with the credits, and a Help menu that
+/// leads to the project instead of to a help book the app does not have.
 struct EventCommands: Commands {
     @ObservedObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
+
+    static let help = URL(string: "https://github.com/stefankommm/dayslats#using-dayslats")!
+    /// What to do with the copy kept of an events file that could not be read.
+    static let restoreHelp = URL(
+        string: "https://github.com/stefankommm/dayslats#if-dayslats-could-not-read-your-events")!
+    /// Where the steps to place a widget are, and what to do when the widget
+    /// gallery has no Dayslats in it.
+    static let widgetsHelp = URL(string: "https://github.com/stefankommm/dayslats#if-dayslats-is-missing-from-the-widget-gallery")!
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -256,9 +559,55 @@ struct EventCommands: Commands {
                 model.newEvent { openWindow(id: "main") }
             }
             .keyboardShortcut("n")
+        }
+        CommandGroup(replacing: .sidebar) {
+            Button(model.sidebarHidden ? "Show Sidebar" : "Hide Sidebar") {
+                withAnimation(Motion.settle) { model.sidebarHidden.toggle() }
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+        }
+        CommandMenu("Event") {
+            let event = model.selectedEvent
+            // Not while the New Event sheet or the delete dialog is up.
+            let idle = event == nil || model.draft != nil || model.pendingDelete != nil
+            Button("Rename") { model.renameRequests += 1 }
+                .disabled(idle)
+            Button("Duplicate") { if let event { model.duplicate(event.id) } }
+                .keyboardShortcut("d")
+                .disabled(idle)
+            Divider()
+            if let event, event.slot != nil {
+                Button("Unassign from Widget") { model.assign(slot: nil, to: event.id) }
+                    .disabled(idle)
+            } else {
+                // With every slot taken it asks which to give up, as the
+                // window's button does, and says so with its dots.
+                Button(model.firstFreeSlot == nil ? "Set Up Widget…" : "Set Up Widget") {
+                    guard let event else { return }
+                    if let free = model.firstFreeSlot {
+                        model.assign(slot: free, to: event.id)
+                    } else {
+                        openWindow(id: "main")
+                        model.slotPickerPending = true
+                        model.slotPickerRequests += 1
+                    }
+                }
+                .disabled(idle)
+            }
+            Divider()
             Button("Delete Event…") { model.deleteCommand() }
                 .keyboardShortcut(.delete)
-                .disabled(model.selection == nil || model.draft != nil)
+                .disabled(idle)
+        }
+        CommandGroup(replacing: .appInfo) {
+            Button("About Dayslats") { About.show() }
+        }
+        CommandGroup(replacing: .help) {
+            Button("Dayslats Help") { NSWorkspace.shared.open(Self.help) }
+                .keyboardShortcut("?")
+            Divider()
+            Button("Dayslats on GitHub") { NSWorkspace.shared.open(About.repository) }
+            Button("Report an Issue") { NSWorkspace.shared.open(About.issues) }
         }
     }
 }
@@ -268,7 +617,14 @@ struct EventCommands: Commands {
 /// same demo events and stays open. Add `--select=N` to select the Nth event,
 /// `--new` to show the New Event sheet, `--calendar` to open the end date's
 /// calendar, `--slots` to open the slot picker, `--taken=N` to fill the first N
-/// slots or `--placed` to act as if the Slot 1 widget were on the desktop. A
+/// slots, `--placed` to act as if the Slot 1 widget were on the desktop
+/// (`--placed=1,3` for the widgets of other slots), `--due` to make the
+/// repeating demo event due today, `--custom` to have it repeat every two
+/// weeks, `--problem` to show the alert for an unreadable events file or
+/// `--focus` to draw the list as holding the keyboard, `--empty` to show the
+/// window with no events. `--contrast` outlines
+/// the controls as Increase Contrast does. `--settings` pictures the Settings
+/// window and `--about` the About panel instead of the main window. A
 /// popover is a window of its own: add `--screen` to take the picture off the
 /// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
@@ -280,6 +636,34 @@ enum Snapshot {
     /// `--new` opens the New Event sheet.
     static let opensNew = isDemo && CommandLine.arguments.contains("--new")
 
+    /// `--custom` gives the repeating demo event, and the draft in the New
+    /// Event sheet, a custom repeat.
+    static let customRepeat = isDemo && CommandLine.arguments.contains("--custom")
+
+    /// `--contrast` outlines the controls as Increase Contrast does.
+    static let contrast = isDemo && CommandLine.arguments.contains("--contrast")
+
+    /// `--problem` shows the alert for an events file that could not be read.
+    static let showsProblem = isDemo && CommandLine.arguments.contains("--problem")
+
+    /// `--focus` pictures the window as the one in front, keys going to the list.
+    static let showsFocus = isDemo && CommandLine.arguments.contains("--focus")
+
+    /// `--settings` opens the Settings window, to picture it.
+    static let opensSettings = isDemo && CommandLine.arguments.contains("--settings")
+
+    /// `--about` opens the About panel, to picture it.
+    static let opensAbout = isDemo && CommandLine.arguments.contains("--about")
+
+    /// The window to take the picture of: the main one, unless Settings or
+    /// the About panel was asked for.
+    private static var subject: NSWindow? {
+        let visible = NSApp.windows.filter(\.isVisible)
+        if opensSettings { return visible.first(where: \.isSettings) }
+        if opensAbout { return visible.first { $0 is NSPanel } }
+        return visible.first { $0.frame.width > 400 }
+    }
+
     /// `--slots` opens the slot picker, to picture it.
     static let opensSlots = isDemo && CommandLine.arguments.contains("--slots")
 
@@ -288,8 +672,13 @@ enum Snapshot {
         CommandLine.arguments.first { $0.hasPrefix("--taken=") }.flatMap { Int($0.dropFirst(8)) } ?? 1
     }()
 
-    /// `--placed` pretends the Slot 1 widget is already on the desktop.
-    static let placedSlots: Set<Int> = CommandLine.arguments.contains("--placed") ? [1] : []
+    /// `--placed` pretends the Slot 1 widget is already on the desktop, and
+    /// `--placed=1,3` the widgets of those slots.
+    static let placedSlots: Set<Int> = {
+        if CommandLine.arguments.contains("--placed") { return [1] }
+        let list = CommandLine.arguments.first { $0.hasPrefix("--placed=") }?.dropFirst(9) ?? ""
+        return Set(list.split(separator: ",").compactMap { Int($0) })
+    }()
 
     static let selectIndex: Int? = {
         // One word, "--select=3": AppKit takes a bare "3" for a file to open.
@@ -303,6 +692,8 @@ enum Snapshot {
     }()
 
     static var demoEvents: [CountdownEvent] {
+        // `--empty` pictures the window with no events at all.
+        if CommandLine.arguments.contains("--empty") { return [] }
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         func make(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, left: Int, span: Int) -> CountdownEvent {
@@ -320,19 +711,31 @@ enum Snapshot {
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
             make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 4),
         ]
+        events[4].recurrence = .yearly
+        // Due on the first of the month and already past: it shows as the
+        // round that ends on the first of next month.
+        // `--due` makes it due today instead, to picture the end day.
+        let first = CommandLine.arguments.contains("--due")
+            ? today : cal.date(from: cal.dateComponents([.year, .month], from: today))!
+        var rent = make("Rent", "banknote.fill", "#D43A8C", .gradient, left: 0, span: 0)
+        rent.end = first
+        rent.start = cal.date(byAdding: .month, value: -1, to: first)!
+        // `--custom` has it repeat every two weeks, to picture a custom repeat.
+        rent.recurrence = customRepeat ? Recurrence(every: 2, unit: .week) : .monthly
+        events.append(rent)
         // Thesis deadline first, as in the README's pictures.
         for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
         return events
     }
 
-    /// The main window's content with any open popover drawn over it, since a
-    /// popover is a window of its own.
+    /// The main window's content with any open popover or sheet drawn over it,
+    /// since each is a window of its own.
     private static func picture() -> NSBitmapImageRep? {
-        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
-            let content = main.contentView
-        else { return nil }
-        var layers = [(view: content, frame: main.convertToScreen(content.convert(content.bounds, to: nil)))]
-        for window in NSApp.windows where window.isVisible && "\(type(of: window))".contains("Popover") {
+        guard let main = subject, let content = main.contentView else { return nil }
+        // The frame view, so the window's three buttons are in the picture.
+        var layers = [(view: content.superview ?? content, frame: main.frame)]
+        for window in NSApp.windows
+        where window.isVisible && ("\(type(of: window))".contains("Popover") || window === main.attachedSheet) {
             if let view = window.contentView?.superview { layers.append((view, window.frame)) }
         }
         let canvas = layers[0].frame
@@ -366,9 +769,7 @@ enum Snapshot {
     /// `--screen` takes the picture off the screen instead, the only way to get
     /// a popover with its real shape and shadow. The window has to be in front.
     private static func photograph(to path: String) -> Bool {
-        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
-            let screen = NSScreen.screens.first
-        else { return false }
+        guard let main = subject, let screen = NSScreen.screens.first else { return false }
         let frame = main.frame
         let capture = Process()
         capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
