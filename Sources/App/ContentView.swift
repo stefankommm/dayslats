@@ -112,8 +112,11 @@ struct Sidebar: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let upcoming = model.sortedEvents.filter { !$0.isOver(at: model.now) }
-        let finished = model.sortedEvents.filter { $0.isOver(at: model.now) }
+        // Sorted once for the whole pass: finished events come after the rest.
+        let sorted = model.sortedEvents
+        let split = sorted.firstIndex { $0.isOver(at: model.now) } ?? sorted.endIndex
+        let upcoming = Array(sorted[..<split])
+        let finished = Array(sorted[split...])
 
         VStack(spacing: 0) {
             // Shares its row with the window's traffic lights.
@@ -164,7 +167,7 @@ struct Sidebar: View {
                 if let id { proxy.scrollTo(id) }
             }
             // A new end date can move the selected row somewhere else in the list.
-            .onChange(of: model.sortedEvents.map(\.id)) { _, _ in
+            .onChange(of: sorted.map(\.id)) { _, _ in
                 if let id = model.selection { proxy.scrollTo(id) }
             }
             }

@@ -10,7 +10,8 @@ TARGET="arm64-apple-macos14.0"
 APP="build/Dayslats.app"
 APPEX="$APP/Contents/PlugIns/DayslatsWidget.appex"
 DMGBUILD_VERSION="2.0.0"
-SWIFT_FLAGS=(-O -swift-version 5 -parse-as-library -target "$TARGET")
+# -wmo optimises across files: a quicker build and a slightly smaller binary.
+SWIFT_FLAGS=(-O -wmo -swift-version 5 -parse-as-library -target "$TARGET")
 
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APPEX/Contents/MacOS"
@@ -37,6 +38,9 @@ for s in 16 32 128 256 512; do
   sips -z $((s * 2)) $((s * 2)) build/icon-1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+
+# Local symbols are not needed to run; without them the download is under half the size.
+strip -x "$APP/Contents/MacOS/Dayslats" "$APPEX/Contents/MacOS/DayslatsWidget"
 
 echo "==> Signing (ad hoc, for this Mac only)"
 codesign --force --sign - --entitlements Resources/Widget.entitlements "$APPEX"
