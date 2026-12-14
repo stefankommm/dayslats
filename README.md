@@ -107,8 +107,8 @@ stay open and puts nothing in the menu bar.
 | All events | A list of your countdowns |
 
 The **Widgets** list at the foot of the sidebar shows all four slots at once:
-which event each one holds, and whether its widget is on your desktop yet. A
-green tick means the widget is out and showing the event.
+which event each one holds, and whether its widget has been added yet. A green
+tick means the widget is out and showing the event.
 
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
