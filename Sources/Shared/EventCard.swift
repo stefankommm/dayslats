@@ -88,6 +88,16 @@ extension CountdownEvent {
         return max(r, g, b) < 0.2 ? Color.white.opacity(0.16) : Color.black.opacity(0.34)
     }
 
+    /// The same idea for a list strip, kept faint. A strip is told from its
+    /// neighbours and matched to its card by colour, and an event that has
+    /// barely begun is remainder from edge to edge, so the wash must leave
+    /// the colour recognisable.
+    var stripRemainderTint: Color {
+        let (r, g, b) = Color.rgb(colorHex)
+        if surfaceIsLight { return min(r, g, b) > 0.8 ? Color.black.opacity(0.06) : Color.white.opacity(0.22) }
+        return max(r, g, b) < 0.2 ? Color.white.opacity(0.1) : Color.black.opacity(0.14)
+    }
+
     /// Type and mark colour that reads on the surface.
     var onSurface: Color { surfaceIsLight ? Stock.ink : .white }
 
@@ -462,7 +472,7 @@ struct EventStrip: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         event.surface
-                        event.remainderTint
+                        event.stripRemainderTint
                             .frame(width: geo.size.width * (1 - progress))
                     }
                 }
