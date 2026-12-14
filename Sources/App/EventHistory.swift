@@ -97,6 +97,10 @@ final class EventHistory {
         }
         if was.title != now.title { return (String(localized: "Rename"), "title:\(now.id)") }
         if was.colorHex != now.colorHex { return (String(localized: "Change Colour"), "colour:\(now.id)") }
+        // Before the repeat, which counting up takes away in the same change.
+        if was.isCountUp != now.isCountUp {
+            return (now.isCountUp ? String(localized: "Count Up") : String(localized: "Count Down"), nil)
+        }
         // The count of a custom repeat is typed, a digit at a time.
         if was.recurrence != now.recurrence { return (String(localized: "Change Repeat"), "repeat:\(now.id)") }
         if was.slot != now.slot {

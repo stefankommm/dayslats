@@ -418,6 +418,7 @@ final class AppModel: ObservableObject {
         event.end = Calendar.current.date(byAdding: .month, value: 1, to: event.start) ?? event.end
         event.start = Date()
         if Snapshot.customRepeat { event.recurrence = Recurrence(every: 2, unit: .week) }
+        if Snapshot.countsUp { event = event.counting(up: true, at: Date()) }
         draftSlotOffer = firstFreeSlot
         draftRepeatRefused = false
         // The box starts ticked for the first widget of all, and where an
@@ -434,6 +435,9 @@ final class AppModel: ObservableObject {
         guard var event = draft else { return }
         event.title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !event.title.isEmpty, !draftRepeatRefused else { return }
+        // A count-up has no end. The field has to hold a date all the same,
+        // and the start is the one an older Dayslats makes most sense of.
+        if event.isCountUp { event.end = event.start }
         lastDraft = event
         draft = nil
         if let slot = event.slot, occupant(of: slot) != nil { event.slot = firstFreeSlot }
@@ -620,7 +624,9 @@ struct EventCommands: Commands {
 /// slots, `--placed` to act as if the Slot 1 widget were on the desktop
 /// (`--placed=1,3` for the widgets of other slots), `--due` to make the
 /// repeating demo event due today, `--custom` to have it repeat every two
-/// weeks, `--problem` to show the alert for an unreadable events file or
+/// weeks, `--up` to open the New Event sheet on a count-up, `--since=N` to
+/// put the newer demo count-up N days in (100 is a milestone day, 365 an
+/// anniversary, 0 its first day), `--problem` to show the alert for an unreadable events file or
 /// `--focus` to draw the list as holding the keyboard, `--empty` to show the
 /// window with no events. `--contrast` outlines
 /// the controls as Increase Contrast does. `--settings` pictures the Settings
@@ -639,6 +645,15 @@ enum Snapshot {
     /// `--custom` gives the repeating demo event, and the draft in the New
     /// Event sheet, a custom repeat.
     static let customRepeat = isDemo && CommandLine.arguments.contains("--custom")
+
+    /// `--up` has the draft in the New Event sheet count up.
+    static let countsUp = isDemo && CommandLine.arguments.contains("--up")
+
+    /// `--since=N` puts the newer demo count-up N days in, to picture a
+    /// milestone day or the first day. 128 without it.
+    static let daysSince: Int = {
+        CommandLine.arguments.first { $0.hasPrefix("--since=") }.flatMap { Int($0.dropFirst(8)) } ?? 128
+    }()
 
     /// `--contrast` outlines the controls as Increase Contrast does.
     static let contrast = isDemo && CommandLine.arguments.contains("--contrast")
@@ -723,6 +738,16 @@ enum Snapshot {
         // `--custom` has it repeat every two weeks, to picture a custom repeat.
         rent.recurrence = customRepeat ? Recurrence(every: 2, unit: .week) : .monthly
         events.append(rent)
+        // Two that count up, after the rest so that the slots below and the
+        // pictures made with `--select` keep their events.
+        func since(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, days: Int) -> CountdownEvent {
+            var e = make(title, symbol, hex, style, left: 0, span: days)
+            e.end = e.start
+            e.countsUp = true
+            return e
+        }
+        events.append(since("Together", "heart.fill", "#E23D28", .ring, days: 612))
+        events.append(since("Smoke-free", "leaf.fill", "#E3E6EA", .bar, days: daysSince))
         // Thesis deadline first, as in the README's pictures.
         for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
         return events
@@ -783,6 +808,26 @@ enum Snapshot {
         return capture.terminationStatus == 0
     }
 
+    /// The picture is drawn from the views, not taken off the screen, so
+    /// nothing has to be seen while it is made: every window, sheet and
+    /// popover is see-through from the moment it exists, and the app stays out
+    /// of the Dock and behind whatever is in front.
+    private static func hideWindows() {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let hide: (Notification) -> Void = { note in
+            guard let window = note.object as? NSWindow, window.alphaValue != 0 else { return }
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+        }
+        for name in [
+            NSWindow.didUpdateNotification, NSWindow.didBecomeKeyNotification,
+            NSWindow.didBecomeMainNotification, NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.didResizeNotification, NSWindow.didMoveNotification,
+        ] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil, using: hide)
+        }
+    }
+
     static func scheduleIfRequested() {
         if isDemo, CommandLine.arguments.contains("--dark") {
             DispatchQueue.main.async { NSApp.appearance = NSAppearance(named: .darkAqua) }
@@ -790,6 +835,8 @@ enum Snapshot {
         guard let path else { return }
         if CommandLine.arguments.contains("--screen") {
             DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
+        } else {
+            hideWindows()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             if CommandLine.arguments.contains("--screen") { exit(photograph(to: path) ? 0 : 1) }
