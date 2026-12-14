@@ -783,6 +783,26 @@ enum Snapshot {
         return capture.terminationStatus == 0
     }
 
+    /// The picture is drawn from the views, not taken off the screen, so
+    /// nothing has to be seen while it is made: every window, sheet and
+    /// popover is see-through from the moment it exists, and the app stays out
+    /// of the Dock and behind whatever is in front.
+    private static func hideWindows() {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let hide: (Notification) -> Void = { note in
+            guard let window = note.object as? NSWindow, window.alphaValue != 0 else { return }
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+        }
+        for name in [
+            NSWindow.didUpdateNotification, NSWindow.didBecomeKeyNotification,
+            NSWindow.didBecomeMainNotification, NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.didResizeNotification, NSWindow.didMoveNotification,
+        ] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil, using: hide)
+        }
+    }
+
     static func scheduleIfRequested() {
         if isDemo, CommandLine.arguments.contains("--dark") {
             DispatchQueue.main.async { NSApp.appearance = NSAppearance(named: .darkAqua) }
@@ -790,6 +810,8 @@ enum Snapshot {
         guard let path else { return }
         if CommandLine.arguments.contains("--screen") {
             DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
+        } else {
+            hideWindows()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             if CommandLine.arguments.contains("--screen") { exit(photograph(to: path) ? 0 : 1) }
