@@ -123,7 +123,8 @@ struct Headline {
 
 /// Saved as JSON. A field added later has to be optional, as `slot` and
 /// `recurrence` are: the events file of someone updating does not have it yet,
-/// and a file missing a field that is not optional cannot be read.
+/// and a file missing a field that is not optional cannot be read. A new
+/// field is also read in `init(from:)`, below.
 struct CountdownEvent: Codable, Identifiable, Hashable {
     static let slotCount = 4
 
@@ -273,6 +274,25 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
         return Headline(
             value: number(days),
             unit: Counted.text("headline.daysLeft", days, one: "day left", other: "days left"))
+    }
+}
+
+extension CountdownEvent {
+    /// Reads an event as the generated decoder would, except for a repeat
+    /// this version cannot read, such as one in a unit a newer version added:
+    /// the event is read as not repeating. Otherwise that one event would make
+    /// the whole file unreadable.
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decode(UUID.self, forKey: .id)
+        title = try fields.decode(String.self, forKey: .title)
+        symbol = try fields.decode(String.self, forKey: .symbol)
+        start = try fields.decode(Date.self, forKey: .start)
+        end = try fields.decode(Date.self, forKey: .end)
+        style = try fields.decode(CardStyle.self, forKey: .style)
+        colorHex = try fields.decode(String.self, forKey: .colorHex)
+        slot = try fields.decodeIfPresent(Int.self, forKey: .slot)
+        recurrence = try? fields.decodeIfPresent(Recurrence.self, forKey: .recurrence)
     }
 }
 
