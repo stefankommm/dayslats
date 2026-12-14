@@ -171,6 +171,8 @@ struct Sidebar: View {
                 if let id = model.selection { proxy.scrollTo(id) }
             }
             }
+
+            WidgetShelf()
         }
         .frame(width: 236)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -192,7 +194,9 @@ struct Sidebar: View {
                 model.select(event.id)
                 focused = true
             } label: {
-                SidebarRow(event: event, now: model.now, selected: model.selection == event.id)
+                SidebarRow(
+                    event: event, now: model.now, selected: model.selection == event.id,
+                    showing: event.slot.map(model.placedSlots.contains) ?? false)
             }
             .buttonStyle(.plain)
             .contextMenu {
@@ -210,6 +214,8 @@ struct SidebarRow: View {
     let event: CountdownEvent
     let now: Date
     let selected: Bool
+    /// True while a widget on the desktop is showing this event.
+    var showing = false
 
     var body: some View {
         let h = event.headline(at: now)
@@ -223,6 +229,9 @@ struct SidebarRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .opacity(finished ? 0.55 : 1)
+                .overlay(alignment: .bottomTrailing) {
+                    if showing { ShowingBadge(ringed: true).offset(x: 4, y: 4) }
+                }
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.displayTitle)
                     .font(Face.title(13))
@@ -233,9 +242,18 @@ struct SidebarRow: View {
                             .font(.system(size: 8.5, weight: .bold))
                             .help("Repeats \(recurrence.phrase)")
                     }
-                    Text(subtitle)
+                    Text(shortDate)
                         .font(Face.text(10.5))
                         .lineLimit(1)
+                    if let slot = event.slot {
+                        // Kept whole: with the repeat mark on the line, the
+                        // date gives way before the slot does.
+                        Text("· Slot \(slot)")
+                            .font(Face.text(10.5))
+                            .lineLimit(1)
+                            .fixedSize()
+                            .layoutPriority(1)
+                    }
                 }
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .ignore)
@@ -271,6 +289,17 @@ struct SidebarRow: View {
         .contentShape(Rectangle())
     }
 
+    /// The end date as the row shows it: without the year while that is this
+    /// year, so the repeat mark and the slot fit on the line beside it.
+    private var shortDate: String {
+        let cal = Calendar.current
+        guard cal.component(.year, from: event.end) == cal.component(.year, from: now) else {
+            return event.end.formatted(date: .abbreviated, time: .omitted)
+        }
+        return event.end.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// The whole line in words, for VoiceOver.
     private var subtitle: String {
         let date = event.end.formatted(date: .abbreviated, time: .omitted)
         guard let slot = event.slot else { return date }

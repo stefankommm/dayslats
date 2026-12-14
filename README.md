@@ -129,6 +129,12 @@ that is running now.
 | Next up | Changes by itself: whichever event ends soonest |
 | All events | A list of your countdowns |
 
+The **Widgets** list at the foot of the sidebar shows all four slots at once:
+which event each one holds, and whether its widget has been added yet. A green
+tick means the widget is out and showing the event.
+
+![The Widgets list in the sidebar](docs/widget-overview.png)
+
 To show an event in a different slot widget, use **Change**; **Remove** takes
 it off its widget. The **Next up** and **All events** widgets fill themselves
 in and need no setup.
@@ -164,7 +170,7 @@ events, writes a picture of it and quits without touching your saved events.
 `Dayslats --demo` opens the same demo events and stays open; add `--select=N`
 to select the Nth event, `--new` to show the New Event sheet, `--calendar` to
 open the end date's calendar or `--placed` to act as if the Slot 1 widget were
-already on the desktop.
+already on the desktop (`--placed=1,3` for the widgets of other slots).
 The window screenshots above are made this way; the card sheets come from
 `scripts/render-cards.swift`.
 
