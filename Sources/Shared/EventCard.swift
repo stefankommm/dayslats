@@ -127,7 +127,7 @@ struct SlatRow: View, Animatable {
             }
         }
         // Each slat switches on outright; the sweep is the animation.
-        .transaction { $0.animation = nil }
+        .transaction(value: filled) { $0.animation = nil }
     }
 }
 
@@ -158,7 +158,7 @@ struct DotGrid: View, Animatable {
                 }
             }
         }
-        .transaction { $0.animation = nil }
+        .transaction(value: filled) { $0.animation = nil }
     }
 }
 
