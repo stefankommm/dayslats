@@ -25,7 +25,12 @@ struct MonthCalendar: View {
     /// The days run right to left in Arabic or Hebrew, and the arrow keys with them.
     @Environment(\.layoutDirection) private var direction
 
-    private static let cell = CGSize(width: 34, height: 30)
+    /// A day's share of the grid, and the disc drawn in it.
+    private static let cell = CGSize(width: 36, height: 34)
+    private static let disc: CGFloat = 30
+    /// What lines the month's name and Today up with the first column's numbers.
+    private static let inset: CGFloat = 8
+    @Environment(\.strongEdges) private var strongEdges
     private var calendar: Calendar { Calendar.current }
 
     init(
@@ -42,13 +47,16 @@ struct MonthCalendar: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             header
+                .padding(.bottom, 4)
             weekdays
             grid
             footer
         }
-        .padding(14)
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
         .frame(width: Self.cell.width * 7 + 28)
         // Opaque, and wide enough to fill the popover's arrow too.
         .background(Color(nsColor: .windowBackgroundColor).scaleEffect(1.6))
@@ -73,14 +81,23 @@ struct MonthCalendar: View {
 
     // MARK: Parts
 
+    /// "December 2026", the month in the weight of a heading and the year
+    /// quieter beside it, with the two chevrons that turn the month.
     private var header: some View {
-        HStack(spacing: 2) {
-            Text(month.formatted(.dateTime.month(.wide).year()))
-                .font(Face.title(14))
-                .padding(.leading, 6)
-                .contentTransition(.opacity)
-                .animation(Motion.quick, value: month)
-                .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .center, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(month.formatted(.dateTime.month(.wide)))
+                    .font(Face.title(15))
+                Text(month.formatted(.dateTime.year()))
+                    .font(Face.text(15))
+                    .foregroundStyle(Color.quiet)
+                    .monospacedDigit()
+            }
+            .padding(.leading, Self.inset)
+            .contentTransition(.opacity)
+            .animation(Motion.quick, value: month)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             stepButton("chevron.backward", "Previous month") { show(monthsAway: -1) }
                 .disabled(!canGoBack)
@@ -88,15 +105,18 @@ struct MonthCalendar: View {
         }
     }
 
+    /// "Mon Tue Wed": one letter each left two Ts and two Ss side by side.
     private var weekdays: some View {
-        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let symbols = calendar.shortStandaloneWeekdaySymbols
         let first = calendar.firstWeekday - 1
         return HStack(spacing: 0) {
             ForEach(0..<7, id: \.self) { index in
                 Text(symbols[(first + index) % 7])
                     .font(Face.text(10.5))
                     .foregroundStyle(Color.quiet)
-                    .frame(width: Self.cell.width)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: Self.cell.width, height: 18)
             }
         }
         .accessibilityHidden(true)
@@ -105,7 +125,7 @@ struct MonthCalendar: View {
     /// Always six rows, so the popover keeps its height from month to month.
     private var grid: some View {
         let days = daysOnShow
-        return VStack(spacing: 2) {
+        return VStack(spacing: 0) {
             ForEach(0..<6, id: \.self) { row in
                 HStack(spacing: 0) {
                     ForEach(0..<7, id: \.self) { column in
@@ -118,93 +138,115 @@ struct MonthCalendar: View {
         .arrives(on: month, from: turned.wrappedValue)
     }
 
+    /// Under a hairline: Today on one side, the year to step through on the
+    /// other. Both move the highlight and leave the choosing to a click or
+    /// Return.
     private var footer: some View {
         let today = calendar.startOfDay(for: Date())
-        return HStack(spacing: 6) {
-            // Left out where today cannot be chosen, as for a new event's end.
-            // All three move the highlight and leave the choosing to a click
-            // or Return. Today used to choose and close, in the same pill.
-            if allows(today) {
-                pill("Today") { highlight(today) }
+        return VStack(spacing: 8) {
+            Rectangle().fill(Color.primary.opacity(strongEdges ? 0.3 : 0.08)).frame(height: 1)
+                .padding(.horizontal, Self.inset)
+            HStack(spacing: 0) {
+                // Left out where today cannot be chosen, as for a new event's end.
+                if allows(today) {
+                    Button { highlight(today) } label: {
+                        Text("Today")
+                            .font(Face.text(12))
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .ground(Capsule())
+                            .contrastEdge(Capsule())
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(Springy())
                     .help("Go to today")
+                    .padding(.leading, Self.inset - 4)
+                }
+                Spacer(minLength: 4)
+                stepButton("chevron.backward", "Back one year") { show(monthsAway: -12) }
+                    // Where a year back would go less far than it says.
+                    .disabled(!canGoBackAYear)
+                Text(month.formatted(.dateTime.year()))
+                    .font(Face.text(12))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.quiet)
+                    .frame(minWidth: 36)
+                    .contentTransition(.numericText())
+                    .animation(Motion.quick, value: month)
+                    .accessibilityHidden(true)
+                stepButton("chevron.forward", "Forward one year") { show(monthsAway: 12) }
             }
-            Spacer(minLength: 4)
-            pill("− 1 year") { show(monthsAway: -12) }
-                .accessibilityLabel("Back one year")
-                // Dimmed by the pill's own style, as the month chevron is.
-                .disabled(!canGoBackAYear)
-            pill("+ 1 year") { show(monthsAway: 12) }
-                .accessibilityLabel("Forward one year")
         }
-        .padding(.top, 2)
+        .padding(.top, 4)
     }
 
     private func dayButton(_ day: Date) -> some View {
-        // The date as it stands is filled. The highlight, which the arrow keys
-        // and the month buttons move, is a ring: it is not the date until chosen.
+        // The date as it stands is a disc in the event's colour. The
+        // highlight, which the arrow keys, the chevrons and Today move, is a
+        // ring: it is not the date until chosen, and is not drawn on the date
+        // itself, where the disc already says it.
         let selected = calendar.isDate(day, inSameDayAs: date)
-        let lit = calendar.isDate(day, inSameDayAs: cursor.wrappedValue)
+        let lit = calendar.isDate(day, inSameDayAs: cursor.wrappedValue) && !selected
         let today = calendar.isDateInToday(day)
         let allowed = allows(day)
         // Days of the months before and after fill the grid, drawn fainter.
         let inMonth = calendar.isDate(day, equalTo: month, toGranularity: .month)
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return Button {
             choose(day)
         } label: {
             Text("\(calendar.component(.day, from: day))")
-                .font(selected || today ? Face.title(12.5) : Face.text(12.5))
+                .font(selected || today ? Face.title(13) : Face.text(13))
                 .monospacedDigit()
                 .foregroundStyle(selected ? onTint : Color.primary)
-                .frame(width: Self.cell.width - 2, height: Self.cell.height)
+                .frame(width: Self.disc, height: Self.disc)
                 .background(selected ? tint : Color.clear)
                 // The highlight is filled as a day under the pointer is.
-                .ground(Rectangle(), rest: lit && !selected ? 0.08 : 0, lift: selected ? 0 : 0.08)
-                .clipShape(shape)
-                // The highlight's outline is the heavier one, so it still
-                // stands out when the event's colour is close to the background.
+                .ground(Rectangle(), rest: lit ? 0.07 : 0, lift: selected ? 0 : 0.07)
+                .clipShape(Circle())
+                // A hair of an edge on the disc, for a colour close to the
+                // window's; the highlight's ring is the heavier one.
                 .overlay(
-                    shape.strokeBorder(
-                        Color.primary.opacity(lit ? 0.6 : today ? 0.3 : 0),
+                    Circle().strokeBorder(
+                        Color.primary.opacity(lit ? 0.55 : selected ? (strongEdges ? 0.6 : 0.14) : 0),
                         lineWidth: lit ? 1.5 : 1))
-                .frame(width: Self.cell.width)
+                // Today is a dot under its number, not a second outline.
+                .overlay(alignment: .bottom) {
+                    if today {
+                        Circle()
+                            .fill(selected ? onTint : Color.primary)
+                            .opacity(selected ? 0.9 : 0.6)
+                            .frame(width: 3.5, height: 3.5)
+                            .padding(.bottom, 3.5)
+                    }
+                }
+                .frame(width: Self.cell.width, height: Self.cell.height)
                 .contentShape(Rectangle())
         }
         .buttonStyle(Springy(scale: 0.9, disabled: 1))
         // Days that cannot be chosen are the faintest. Days of the months
         // either side can be, and must not look as if they could not.
-        .opacity(allowed ? (inMonth ? 1 : 0.55) : 0.22)
+        .opacity(allowed ? (inMonth ? 1 : 0.42) : 0.2)
         .disabled(!allowed)
         .help(allowed ? "" : "An event ends after it starts: this day is too early")
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + (today ? ", today" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// A chevron with no ground of its own until the pointer is on it: four
+    /// grey boxes around the month and the year were most of the clutter.
     private func stepButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
-                .frame(width: 28, height: 26)
-                .ground(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contrastEdge(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.primary.opacity(0.8))
+                .frame(width: 28, height: 28)
+                .ground(Circle(), rest: 0, lift: 0.08)
+                .contrastEdge(Circle())
                 .contentShape(Rectangle())
         }
         .buttonStyle(Springy(scale: 0.9))
         .help(label)
         .accessibilityLabel(label)
-    }
-
-    private func pill(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(Face.text(11.5))
-                .padding(.horizontal, 9)
-                .frame(height: 24)
-                .ground(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contrastEdge(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(Springy())
     }
 
     // MARK: Days
