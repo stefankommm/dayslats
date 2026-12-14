@@ -16,26 +16,51 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// How often an event comes round again once it has ended.
-enum Recurrence: String, Codable, CaseIterable, Identifiable {
-    case weekly, monthly, yearly
+/// How often an event comes round again once it has ended: every so many
+/// days, weeks, months or years.
+struct Recurrence: Codable, Hashable {
+    enum Unit: String, Codable, CaseIterable, Identifiable {
+        case day, week, month, year
 
-    var id: String { rawValue }
+        var id: String { rawValue }
+    }
 
-    var label: String {
-        switch self {
-        case .weekly: return "Weekly"
-        case .monthly: return "Monthly"
-        case .yearly: return "Yearly"
+    var every = 1
+    var unit: Unit
+
+    static let weekly = Recurrence(unit: .week)
+    static let monthly = Recurrence(unit: .month)
+    static let yearly = Recurrence(unit: .year)
+    /// The choices offered by name. Anything else is a custom repeat.
+    static let presets = [weekly, monthly, yearly]
+
+    /// The most a custom repeat can be set to.
+    static let longest = 999
+
+    /// `every`, kept to a count that can be stepped by: a file edited by hand
+    /// could hold zero.
+    var count: Int { min(Self.longest, max(1, every)) }
+
+    /// "monthly", or "every 10 days": reads on after "Repeats".
+    var phrase: String {
+        guard count > 1 else {
+            switch unit {
+            case .day: return "daily"
+            case .week: return "weekly"
+            case .month: return "monthly"
+            case .year: return "yearly"
+            }
         }
+        return "every \(count) \(unit.rawValue)s"
     }
 
     /// One round, as a calendar step.
     fileprivate var step: (component: Calendar.Component, count: Int) {
-        switch self {
-        case .weekly: return (.day, 7)
-        case .monthly: return (.month, 1)
-        case .yearly: return (.year, 1)
+        switch unit {
+        case .day: return (.day, count)
+        case .week: return (.day, 7 * count)
+        case .month: return (.month, count)
+        case .year: return (.year, count)
         }
     }
 }
@@ -119,7 +144,7 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
 
     /// The event as it stands at `now`. A repeating event that has ended is
     /// moved on to its current round: it starts where the last round ended and
-    /// ends one week, month or year later. It reads "Today" through its end
+    /// ends one repeat later. It reads "Today" through its end
     /// day and rolls over at midnight. A start date that falls inside the
     /// round that is running holds for that round.
     ///

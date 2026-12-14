@@ -144,7 +144,7 @@ struct EventCard: View {
                 Image(systemName: "repeat")
                     .font(.system(size: 10, weight: .bold))
                     .opacity(0.8)
-                    .accessibilityLabel("Repeats \(recurrence.label.lowercased())")
+                    .accessibilityLabel("Repeats \(recurrence.phrase)")
             }
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
@@ -280,7 +280,7 @@ struct EventStrip: View {
                     Image(systemName: "repeat")
                         .font(.system(size: 8.5, weight: .bold))
                         .opacity(0.7)
-                        .accessibilityLabel("Repeats \(recurrence.label.lowercased())")
+                        .accessibilityLabel("Repeats \(recurrence.phrase)")
                 }
             }
             Spacer(minLength: 6)
