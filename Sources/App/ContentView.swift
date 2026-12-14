@@ -11,6 +11,7 @@ struct ContentView: View {
     @Environment(\.undoManager) private var undoManager
     @AppStorage("sidebarWidth") private var sidebarWidth = Double(Sidebar.usualWidth)
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         GeometryReader { window in
@@ -43,6 +44,8 @@ struct ContentView: View {
         .onAppear {
             model.use(undoManager)
             model.windowAppeared()
+            if Snapshot.opensSettings { openSettings() }
+            if Snapshot.opensAbout { About.show() }
         }
         .onChange(of: undoManager) { _, manager in model.use(manager) }
         .onDisappear { model.windowClosed() }

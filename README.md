@@ -166,11 +166,18 @@ If widgets stop updating or come up blank after you replace the app with a
 newer copy, open Dayslats once: it restarts its widgets on the first launch of
 a new copy.
 
+### Settings
+
+**Dayslats › Settings…** (⌘,) has the choices that hold for the whole app: a
+light or dark window whatever your Mac is set to, the style a new event starts
+in, and where the events file is. **About Dayslats** has the version and the
+credits.
+
 ## How it works
 
 ```
 Sources/Shared   event model, JSON store and the card views (app and widget)
-Sources/App      the window and the event studio
+Sources/App      the window, the event studio and the Settings window
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card sheet
@@ -192,8 +199,9 @@ to select the Nth event, `--new` to show the New Event sheet, `--calendar` to
 open the end date's calendar, `--placed` to act as if the Slot 1 widget were
 already on the desktop (`--placed=1,3` for the widgets of other slots),
 `--problem` to show the unreadable-file alert or `--focus` to draw the list as
-holding the keyboard. Set `DAYSLATS_EVENTS` to a path to run the app on an
-events file other than the real one.
+holding the keyboard. `--settings` and `--about` picture the Settings window
+and the About panel instead. Set `DAYSLATS_EVENTS` to a path to run the app on
+an events file other than the real one.
 The window screenshots above are made this way; the card sheets come from
 `scripts/render-cards.swift`.
 
