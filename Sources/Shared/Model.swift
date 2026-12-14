@@ -51,6 +51,21 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
 
     func isOver(at now: Date) -> Bool { now >= end }
 
+    /// When the event ends, short enough for a card: "Thu 17 Dec", with the
+    /// year when it is not this one, or the time when it ends today.
+    func endLabel(at now: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDate(end, inSameDayAs: now), end != cal.startOfDay(for: end) {
+            return "Today, " + end.formatted(date: .omitted, time: .shortened)
+        }
+        var format = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        if cal.component(.year, from: end) != cal.component(.year, from: now) {
+            format = format.year()
+        }
+        let day = end.formatted(format)
+        return now >= end ? "Ended \(day)" : day
+    }
+
     /// The big number and its caption, e.g. ("42", "days left").
     func headline(at now: Date) -> (value: String, unit: String) {
         let cal = Calendar.current

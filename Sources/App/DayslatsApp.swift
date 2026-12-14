@@ -54,7 +54,32 @@ final class AppModel: ObservableObject {
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.refresh() }
         refreshPlacements()
+        restartWidgetsAfterUpdate()
         Snapshot.scheduleIfRequested()
+    }
+
+    /// Replacing the app leaves the old copy's widget process running, and the
+    /// system discards what that process draws because its version no longer
+    /// matches the app on disk: placed widgets freeze, and one that is added
+    /// or resized stays blank. So the first launch of a new copy stops the old
+    /// process; the system starts the new one when it next needs a widget.
+    private func restartWidgetsAfterUpdate() {
+        guard !Snapshot.isDemo, let executable = Bundle.main.executableURL,
+              let modified = try? executable.resourceValues(forKeys: [.contentModificationDateKey])
+                  .contentModificationDate
+        else { return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let stamp = "\(version) \(modified.timeIntervalSince1970)"
+        let key = "widgetsRestartedFor"
+        guard UserDefaults.standard.string(forKey: key) != stamp else { return }
+        let pkill = Process()
+        pkill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        pkill.arguments = ["-U", String(getuid()), "-x", "DayslatsWidget"]
+        // No widget process running is fine: there is nothing stale to stop.
+        guard (try? pkill.run()) != nil else { return }
+        pkill.waitUntilExit()
+        UserDefaults.standard.set(stamp, forKey: key)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func refresh() {
