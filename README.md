@@ -21,6 +21,9 @@ widgets.
 
 - **Countdowns with progress.** Every event has a start and an end, so Dayslats
   shows the days left and how much of the wait is already behind you.
+- **Ready-made countdowns.** This year, this month, the weekend, Christmas, a
+  birthday: one click adds a countdown, and the ones that count time itself
+  never run out.
 - **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
   every week, month or year, or every so many days.
 - **Desktop and Notification Centre widgets**, small and medium, plus a list
@@ -71,8 +74,8 @@ step needs `python3`.
 
 ## Using Dayslats
 
-Dayslats starts with one example event, New Year. Change it, delete it, or add
-an event of your own:
+Dayslats starts with one example event, New Year, and a page of ready-made
+countdowns. Click one of those to add it, or add an event of your own:
 
 1. Press **New Event** (⌘N), give it a name and an end date, and press **Add
    Event**. Leave **Give it a desktop widget** ticked.
@@ -94,6 +97,54 @@ stay open and puts nothing in the menu bar.
 Changes are saved as you make them, and each one can be undone with ⌘Z. The
 **Event** menu, and a right-click in the list, rename, duplicate (⌘D) and
 delete (⌘⌫) the selected event.
+
+### Ready-made countdowns
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ready-made-dark.png">
+  <img src="docs/ready-made-light.png" alt="The ready-made countdowns: time itself, dates everyone has, and starters that need a date">
+</picture>
+
+The ready-made countdowns are on show while no event is open: on the first
+launch, and whenever the list is empty. The **New Event** sheet is for an event
+of your own and opens on the plain form; **Need an idea?** brings the
+ready-made ones up beside it. There a click fills in the form, which you can
+still change before you press **Add Event**; a second click on the same one
+empties it again. One that is already in your list wears a tick.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/new-event-dark.png">
+  <img src="docs/new-event-light.png" alt="The New Event sheet: the plain form, with Need an idea? beside the first question">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ready-made-sheet-dark.png">
+  <img src="docs/ready-made-sheet-light.png" alt="The New Event sheet with the ready-made countdowns open beside the form, filled in from This year">
+</picture>
+
+| Group | What is in it |
+| --- | --- |
+| Time itself | This year, This quarter, This month, This week and The weekend |
+| Dates everyone has | New Year, Christmas, Halloween, Valentine’s Day, Spring and Summer, and the end of the tax year where it is not the end of the calendar year |
+| Yours, with a date | Birthday, Anniversary, Payday, Rent, Holiday and Deadline: the form opens for the date |
+
+The countdowns of time itself follow the calendar, so they always have
+something to show: **This year** reads “17 days left” under the name 2026, and
+at midnight on New Year’s Eve it moves on to 2027. They are called after what they
+count, 2026, Q4 2026 or December, until you give them a name of your own, and
+their dates are the calendar’s, not yours to set. **The weekend** counts to
+the next weekend as your region has it, and reads **Today** on its first day.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ready-made-year-dark.png">
+  <img src="docs/ready-made-year-light.png" alt="This year as a countdown: 17 days left of 2026, 95 % gone">
+</picture>
+
+Everything is worked out on your Mac from today’s date and the region it is
+set to. Spring and summer begin on the usual date of the equinox or solstice
+for your hemisphere, which can be a day out in a given year, and the tax year
+ends are a short fixed list (the United Kingdom, Australia, New Zealand, India,
+Hong Kong, Pakistan and Bangladesh).
 
 ### When a countdown ends
 
@@ -182,7 +233,8 @@ Nothing is thrown away. Dayslats keeps the file it could not read as
 
 ```
 Sources/Shared   event model, JSON store and the card views (app and widget)
-Sources/App      the window, the event studio and the Settings window
+Sources/App      the window, the event studio, the ready-made countdowns and the
+                 Settings window
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card styles
@@ -201,7 +253,8 @@ strip along the foot of the window says so.
 For development, `Dayslats --demo` opens the window on demo events without
 touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
 picture of it and quits. The flags that pick what is shown are listed in the
-`Snapshot` comment in `Sources/App/DayslatsApp.swift`. The window pictures above
+`Snapshot` comment in `Sources/App/DayslatsApp.swift`; `--first`, `--time`,
+`--ideas` and `--ready=year` picture the ready-made countdowns. The window pictures above
 are made this way and framed with `scripts/frame-shot.swift`; the card styles
 come from `scripts/render-cards.swift`. Set `DAYSLATS_EVENTS` to a path to run
 the app on an events file other than the real one.

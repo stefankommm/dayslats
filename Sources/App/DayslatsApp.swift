@@ -92,6 +92,9 @@ final class AppModel: ObservableObject {
     init() {
         var loaded: [CountdownEvent] = []
         var found: StoreProblem?
+        // The first launch opens on the ready-made countdowns, not on its
+        // one example event.
+        var firstLaunch = Snapshot.firstLaunch
         if Snapshot.isDemo {
             loaded = Snapshot.demoEvents
             if Snapshot.showsProblem {
@@ -104,9 +107,11 @@ final class AppModel: ObservableObject {
                 if let stored = try EventStore.read() {
                     loaded = stored
                 } else {
-                    // No file yet: the first launch.
-                    loaded = [EventStore.sample]
+                    // No file yet: the first launch. One ready-made countdown
+                    // is in the list already, to show what a list looks like.
+                    loaded = [ReadyMade.newYear.event(at: Date())]
                     unsaved = true
+                    firstLaunch = true
                 }
             } catch {
                 // Not taken for an empty list. A save would write over a file
@@ -124,8 +129,9 @@ final class AppModel: ObservableObject {
         // The event that was open last time, if it is still there.
         let last = Snapshot.isDemo ? nil : UserDefaults.standard.string(forKey: Self.selectionKey)
             .flatMap { id in sorted.first { $0.id.uuidString == id } }
-        selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil }
-            ?? last ?? sorted.first)?.id
+        selection = firstLaunch ? nil
+            : (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil }
+                ?? last ?? sorted.first)?.id
         newEventWaitingForWindow = Snapshot.opensNew
         let center = NotificationCenter.default
         center.addObserver(
@@ -146,7 +152,7 @@ final class AppModel: ObservableObject {
         Preferences.shared.applyAtLaunch()
         Snapshot.scheduleIfRequested()
         if unsaved {
-            // The first launch's sample event.
+            // The first launch's example event.
             saveNow()
         } else if !Snapshot.isDemo, !loaded.isEmpty {
             // A widget that last found no events is not asking again by itself.
@@ -349,7 +355,8 @@ final class AppModel: ObservableObject {
 
     func requestDelete(_ id: CountdownEvent.ID) {
         guard let event = events.first(where: { $0.id == id }) else { return }
-        pendingDeleteTitle = event.displayTitle
+        // As it stands now: this year is called after the year it is on.
+        pendingDeleteTitle = event.resolved(at: now).displayTitle
         pendingDelete = id
     }
 
@@ -405,9 +412,8 @@ final class AppModel: ObservableObject {
 
     var sortedEvents: [CountdownEvent] { EventStore.sorted(events, at: now) }
 
-    /// Opens the "New Event" sheet with a fresh draft in a colour not yet in use.
-    func beginDraft() {
-        guard draft == nil else { return }
+    /// A new event with nothing filled in, in a colour not yet in use.
+    private func blankEvent() -> CountdownEvent {
         var event = CountdownEvent()
         event.title = ""
         let used = Set(events.map { $0.colorHex.uppercased() })
@@ -417,23 +423,75 @@ final class AppModel: ObservableObject {
         // Counted from this moment, so a new countdown starts with nothing used up.
         event.end = Calendar.current.date(byAdding: .month, value: 1, to: event.start) ?? event.end
         event.start = Date()
+        return event
+    }
+
+    /// The slot a new event starts with. One is given for the first widget
+    /// of all, and where an empty widget is already out to show the event.
+    /// Otherwise it is left to the user: there are only four slots, and
+    /// giving one every time used them up on events nobody meant to put on
+    /// the desktop.
+    private func slotForNewEvent(offered: Int?) -> Int? {
+        let first = !events.contains { $0.slot != nil }
+        return offered.flatMap { first || placedSlots.contains($0) ? $0 : nil }
+    }
+
+    /// Opens the "New Event" sheet with a fresh draft, or with one filled in
+    /// from a ready-made countdown.
+    func beginDraft(from ready: ReadyMade? = nil) {
+        guard draft == nil else { return }
+        var event = blankEvent()
         if Snapshot.customRepeat { event.recurrence = Recurrence(every: 2, unit: .week) }
         draftSlotOffer = firstFreeSlot
         draftRepeatRefused = false
-        // The box starts ticked for the first widget of all, and where an
-        // empty widget is already out to show the event. Otherwise it is left
-        // to the user: there are only four slots, and ticking it every time
-        // used them up on events nobody meant to put on the desktop.
-        let first = !events.contains { $0.slot != nil }
-        event.slot = draftSlotOffer.flatMap { first || placedSlots.contains($0) ? $0 : nil }
+        event.slot = slotForNewEvent(offered: draftSlotOffer)
+        if let ready = ready ?? Snapshot.readyMade { event = ready.event(at: now, from: event) }
         lastDraft = event
         draft = event
+    }
+
+    /// Fills the sheet's form from a ready-made countdown, or empties it
+    /// again. The tick for a widget stays as it was set.
+    func fillDraft(from ready: ReadyMade?) {
+        guard let current = draft else { return }
+        // A new event to the form: nothing of the one before lingers in it.
+        var event = blankEvent()
+        event.slot = current.slot
+        if let ready { event = ready.event(at: now, from: event) }
+        draftRepeatRefused = false
+        lastDraft = event
+        draft = event
+    }
+
+    /// The ready-made countdown the draft was filled from, if it still has
+    /// that one's name.
+    var draftReadyMade: ReadyMade? { draft.flatMap { event in ReadyMade.all.first { $0.matches(event) } } }
+
+    /// A click on a ready-made countdown in the main pane. One whose date is
+    /// known is added there and then; a starter opens the form to ask for
+    /// its date; one the list already has is shown, not added again.
+    func use(_ ready: ReadyMade) {
+        if let have = ready.existing(in: events) {
+            select(have.id)
+            return
+        }
+        guard !ready.asksForDate else {
+            beginDraft(from: ready)
+            return
+        }
+        var event = ready.event(at: now)
+        event.slot = slotForNewEvent(offered: firstFreeSlot)
+        withAnimation(Motion.settle) {
+            events.append(event)
+            selection = event.id
+        }
     }
 
     func commitDraft() {
         guard var event = draft else { return }
         event.title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !event.title.isEmpty, !draftRepeatRefused else { return }
+        // A stretch of the calendar needs no name: it has the calendar's.
+        guard event.hasOwnTitle || event.period != nil, !draftRepeatRefused else { return }
         lastDraft = event
         draft = nil
         if let slot = event.slot, occupant(of: slot) != nil { event.slot = firstFreeSlot }
@@ -453,7 +511,8 @@ final class AppModel: ObservableObject {
 
     // MARK: Widget slots
 
-    func occupant(of slot: Int) -> CountdownEvent? { events.first { $0.slot == slot } }
+    /// The event in a slot, as it stands now: its name can be the year's.
+    func occupant(of slot: Int) -> CountdownEvent? { events.first { $0.slot == slot }?.resolved(at: now) }
 
     /// A slot no event is using, preferring one whose widget is already placed.
     var firstFreeSlot: Int? {
@@ -467,7 +526,9 @@ final class AppModel: ObservableObject {
     func duplicate(_ id: CountdownEvent.ID) {
         guard var copy = events.first(where: { $0.id == id }) else { return }
         copy.id = UUID()
-        copy.title = String(localized: "\(copy.displayTitle) copy")
+        // A stretch of the calendar with no name of its own keeps none: a
+        // name would stop it being called after the year it is on.
+        if copy.hasOwnTitle || copy.period == nil { copy.title = String(localized: "\(copy.displayTitle) copy") }
         copy.slot = nil
         // The new row slides into its place in the list.
         withAnimation(Motion.settle) {
@@ -624,7 +685,11 @@ struct EventCommands: Commands {
 /// repeating demo event due today, `--custom` to have it repeat every two
 /// weeks, `--problem` to show the alert for an unreadable events file or
 /// `--focus` to draw the list as holding the keyboard, `--empty` to show the
-/// window with no events. `--contrast` outlines
+/// window with no events, `--first` to show it as the first launch does,
+/// `--time` to fill the list with the countdowns of time itself, and
+/// `--ready=ID` to fill the New Event sheet from a ready-made countdown
+/// (`--ready=year`; the ids are in `ReadyMade.all`), `--ideas` to open the
+/// sheet with the ready-made countdowns beside the form. `--contrast` outlines
 /// the controls as Increase Contrast does. `--settings` pictures the Settings
 /// window and `--about` the About panel instead of the main window. A
 /// popover is a window of its own: add `--screen` to take the picture off the
@@ -637,6 +702,20 @@ enum Snapshot {
 
     /// `--new` opens the New Event sheet.
     static let opensNew = isDemo && CommandLine.arguments.contains("--new")
+
+    /// `--first` shows the window as the first launch does: one example
+    /// event in the list, and the ready-made countdowns in the main pane.
+    static let firstLaunch = isDemo && CommandLine.arguments.contains("--first")
+
+    /// `--ideas` opens the New Event sheet with the ready-made countdowns on show.
+    static let opensIdeas = isDemo && CommandLine.arguments.contains("--ideas")
+
+    /// `--ready=year` fills the New Event sheet from that ready-made countdown.
+    static let readyMade: ReadyMade? = {
+        guard isDemo, let id = CommandLine.arguments.first(where: { $0.hasPrefix("--ready=") })?.dropFirst(8)
+        else { return nil }
+        return ReadyMade.all.first { $0.id == id }
+    }()
 
     /// `--custom` gives the repeating demo event, and the draft in the New
     /// Event sheet, a custom repeat.
@@ -696,6 +775,16 @@ enum Snapshot {
     static var demoEvents: [CountdownEvent] {
         // `--empty` pictures the window with no events at all.
         if CommandLine.arguments.contains("--empty") { return [] }
+        if firstLaunch { return [ReadyMade.newYear.event(at: Date())] }
+        // `--time` pictures the countdowns of time itself, This year in
+        // Slot 1, with two dated ones for company.
+        if CommandLine.arguments.contains("--time") {
+            var events = ReadyMade.all
+                .filter { $0.group == .time || ["christmas", "valentine"].contains($0.id) }
+                .map { $0.event(at: Date()) }
+            events[0].slot = 1
+            return events
+        }
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         func make(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, left: Int, span: Int) -> CountdownEvent {
