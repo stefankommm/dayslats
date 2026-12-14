@@ -18,6 +18,8 @@ struct ContentView: View {
         HStack(spacing: 0) {
             if !model.sidebarHidden {
                 Sidebar(width: Sidebar.width(sidebarWidth, inWindow: window.size.width)) { edge in
+                    // The demo mode leaves the real preferences alone.
+                    guard !Snapshot.isDemo else { return }
                     // The sidebar is on the right where the language reads right to left.
                     sidebarWidth = Sidebar.clamped(direction == .rightToLeft ? window.size.width - edge : edge)
                 }
@@ -1277,7 +1279,17 @@ struct RepeatField: View {
                     // the arrow keys back to the list.
                     .onSubmit { finishTyping() }
                     .onExitCommand { finishTyping() }
-                    .onChange(of: typing) { _, on in if !on { typed.wrappedValue = nil } }
+                    .onChange(of: typing) { _, on in
+                        if !on { typed.wrappedValue = nil }
+                        // As for the name: the field's own Undo would change
+                        // the digits on show and not the event.
+                        if on {
+                            DispatchQueue.main.async {
+                                guard typing else { return }
+                                (NSApp.keyWindow?.firstResponder as? NSTextView)?.allowsUndo = false
+                            }
+                        }
+                    }
                     // Add Event waits for a count the repeat can have.
                     .onChange(of: refused) { _, bad in if brief { model.draftRepeatRefused = bad } }
                     .onDisappear { if brief { model.draftRepeatRefused = false } }

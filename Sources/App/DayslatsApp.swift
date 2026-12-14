@@ -198,7 +198,12 @@ final class AppModel: ObservableObject {
             // While a slot waits for its widget, look for it every few
             // seconds: dragged out beside the open window, it gets its tick
             // without a click on the app.
+            // After ten minutes in view it stops looking; coming back to the
+            // app or to the window asks again.
+            var looks = 0
             let watch = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
+                looks += 1
+                guard looks <= 150 else { return }
                 guard let self, self.events.contains(where: { event in
                     event.slot.map { !self.placedSlots.contains($0) } ?? false
                 }) else { return }

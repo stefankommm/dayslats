@@ -172,9 +172,11 @@ Nothing is thrown away. Dayslats keeps the file it could not read as
   app): update Dayslats, quit it, move the current `events.json` aside and
   rename the kept copy to `events.json`.
 - **The file is damaged:** the kept copy holds the same damaged contents, so
-  renaming it will not help by itself. Put back a copy from a backup such as
-  Time Machine, or open the kept copy in a text editor: it is plain JSON, and
-  a cut-off ending can often be mended by hand.
+  renaming it will not help by itself. Quit Dayslats first, so it does not
+  save over what you put back. Then restore `events.json` from a backup such
+  as Time Machine, or mend the kept copy in a text editor and rename it to
+  `events.json`: it is plain JSON, and a cut-off ending can often be mended by
+  hand.
 
 ## How it works
 
