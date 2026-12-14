@@ -126,13 +126,16 @@ struct Tilt: ViewModifier {
 private struct Arrive<Trigger: Equatable>: ViewModifier {
     let trigger: Trigger
     let direction: Int
+    /// An offset is not mirrored right to left, where forwards is to the left.
+    @Environment(\.layoutDirection) private var layout
 
     func body(content: Content) -> some View {
         if Motion.still {
             content
         } else {
+            let side = Double(direction) * (layout == .rightToLeft ? -1 : 1)
             content.keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, away in
-                view.offset(x: away * 14 * Double(direction)).opacity(1 - away)
+                view.offset(x: away * 14 * side).opacity(1 - away)
             } keyframes: { _ in
                 MoveKeyframe(1.0)
                 CubicKeyframe(0.0, duration: 0.24)
