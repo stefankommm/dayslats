@@ -143,7 +143,7 @@ struct EventCard: View {
             if let recurrence = event.recurrence {
                 Image(systemName: "repeat")
                     .font(.system(size: 10, weight: .bold))
-                    .opacity(0.7)
+                    .opacity(0.8)
                     .accessibilityLabel("Repeats \(recurrence.label.lowercased())")
             }
             Image(systemName: event.symbol)
