@@ -22,6 +22,17 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Words that change with a count: "1 day left", "2 days left". English has
+/// two forms and other languages have more, so each is looked up by key in
+/// Localizable.stringsdict, where a translation gives its own. The English
+/// given at the call is the fallback, for a build without that file.
+enum Counted {
+    static func text(_ key: String, _ count: Int, one: String, other: String) -> String {
+        let format = Bundle.main.localizedString(forKey: key, value: count == 1 ? one : other, table: nil)
+        return String.localizedStringWithFormat(format, count)
+    }
+}
+
 /// How often an event comes round again once it has ended: every so many
 /// days, weeks, months or years.
 struct Recurrence: Codable, Hashable {
@@ -29,6 +40,16 @@ struct Recurrence: Codable, Hashable {
         case day, week, month, year
 
         var id: String { rawValue }
+
+        /// "week" or "weeks", to follow a count.
+        func name(for count: Int) -> String {
+            switch self {
+            case .day: return Counted.text("unit.day", count, one: "day", other: "days")
+            case .week: return Counted.text("unit.week", count, one: "week", other: "weeks")
+            case .month: return Counted.text("unit.month", count, one: "month", other: "months")
+            case .year: return Counted.text("unit.year", count, one: "year", other: "years")
+            }
+        }
     }
 
     var every = 1
@@ -51,13 +72,18 @@ struct Recurrence: Codable, Hashable {
     var phrase: String {
         guard count > 1 else {
             switch unit {
-            case .day: return "daily"
-            case .week: return "weekly"
-            case .month: return "monthly"
-            case .year: return "yearly"
+            case .day: return String(localized: "daily")
+            case .week: return String(localized: "weekly")
+            case .month: return String(localized: "monthly")
+            case .year: return String(localized: "yearly")
             }
         }
-        return "every \(count) \(unit.rawValue)s"
+        switch unit {
+        case .day: return Counted.text("every.day", count, one: "every %lld day", other: "every %lld days")
+        case .week: return Counted.text("every.week", count, one: "every %lld week", other: "every %lld weeks")
+        case .month: return Counted.text("every.month", count, one: "every %lld month", other: "every %lld months")
+        case .year: return Counted.text("every.year", count, one: "every %lld year", other: "every %lld years")
+        }
     }
 
     /// One round, as a calendar step.
@@ -79,9 +105,21 @@ extension Calendar {
     }
 }
 
-/// Saved as JSON. A field added later has to be optional, as `slot` and `recurrence` are: the
-/// events file of someone updating does not have it yet, and a file missing a
-/// field that is not optional cannot be read.
+/// The big number on a card and the words beside it.
+struct Headline {
+    /// The number, or a word on the end day: "Today", "Done".
+    let value: String
+    /// "days left". Empty when the value says it all.
+    let unit: String
+    /// True when the value is a word, not a count.
+    var isWord = false
+    /// True when the count is of hours, on the last day.
+    var isHours = false
+}
+
+/// Saved as JSON. A field added later has to be optional, as `slot` and
+/// `recurrence` are: the events file of someone updating does not have it yet,
+/// and a file missing a field that is not optional cannot be read.
 struct CountdownEvent: Codable, Identifiable, Hashable {
     static let slotCount = 4
 
@@ -192,32 +230,45 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     func endLabel(at now: Date) -> String {
         let cal = Calendar.current
         if now < end, cal.isDate(end, inSameDayAs: now) {
-            return "Today, " + end.formatted(date: .omitted, time: .shortened)
+            return String(localized: "Today, \(end.formatted(date: .omitted, time: .shortened))")
         }
         var format = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
         if cal.component(.year, from: end) != cal.component(.year, from: now) {
             format = format.year()
         }
         let day = end.formatted(format)
-        return isFinished(at: now) ? "Ended \(day)" : day
+        return isFinished(at: now) ? String(localized: "Ended \(day)") : day
     }
 
     /// The big number and its caption, e.g. ("42", "days left").
-    func headline(at now: Date) -> (value: String, unit: String) {
+    func headline(at now: Date) -> Headline {
+        // In the reader's own digits, without a thousands mark.
+        func number(_ count: Int) -> String { count.formatted(.number.grouping(.never)) }
         let cal = Calendar.current
         let days = cal.dateComponents(
             [.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: end)).day ?? 0
 
         if now >= end {
             // "Done" would be wrong for rent that is due, or a birthday.
-            if days == 0 { return recurrence == nil ? ("Done", "today") : ("Today", "") }
-            return ("\(-days)", -days == 1 ? "day ago" : "days ago")
+            if days == 0 {
+                return recurrence == nil
+                    ? Headline(value: String(localized: "Done"), unit: String(localized: "today"), isWord: true)
+                    : Headline(value: String(localized: "Today"), unit: "", isWord: true)
+            }
+            return Headline(
+                value: number(-days),
+                unit: Counted.text("headline.daysAgo", -days, one: "day ago", other: "days ago"))
         }
         if days == 0 {
             let hours = Int(ceil(end.timeIntervalSince(now) / 3600))
-            return ("\(hours)", hours == 1 ? "hour left" : "hours left")
+            return Headline(
+                value: number(hours),
+                unit: Counted.text("headline.hoursLeft", hours, one: "hour left", other: "hours left"),
+                isHours: true)
         }
-        return ("\(days)", days == 1 ? "day left" : "days left")
+        return Headline(
+            value: number(days),
+            unit: Counted.text("headline.daysLeft", days, one: "day left", other: "days left"))
     }
 }
 

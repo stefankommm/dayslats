@@ -112,6 +112,7 @@ private struct ShelfRow: View {
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(Color.primary.opacity(selected ? 0.09 : hovered.wrappedValue && acts ? 0.05 : 0)))
+            .contrastEdge(RoundedRectangle(cornerRadius: 9, style: .continuous), shown: selected)
             .contentShape(Rectangle())
         }
         // Its own style: a plain button greys out an empty slot that does nothing.

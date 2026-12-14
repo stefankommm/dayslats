@@ -131,7 +131,7 @@ struct EventCard: View {
     private var ink: AnyShapeStyle {
         hasSurface ? AnyShapeStyle(event.onSurface) : AnyShapeStyle(.primary)
     }
-    private var headlineText: (value: String, unit: String) { event.headline(at: now) }
+    private var headlineText: Headline { event.headline(at: now) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -168,7 +168,8 @@ struct EventCard: View {
         }
     }
 
-    private var percentText: String { "\(Int((progress * 100).rounded()))%" }
+    /// Written the way the reader's region writes it: "42%", or "42 %".
+    private var percentText: String { progress.formatted(.percent.precision(.fractionLength(0))) }
 
     /// What the wide card has room for and the small one does not: the day
     /// the event ends and how far along it is.

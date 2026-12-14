@@ -9,7 +9,14 @@ final class AppModel: ObservableObject {
             scheduleSave()
         }
     }
-    @Published var selection: CountdownEvent.ID?
+    @Published var selection: CountdownEvent.ID? {
+        didSet {
+            // Kept for the next launch, which opens on the same event.
+            guard selection != oldValue, !Snapshot.isDemo else { return }
+            UserDefaults.standard.set(selection?.uuidString, forKey: Self.selectionKey)
+        }
+    }
+    private static let selectionKey = "selectedEvent"
     @Published var now = Date()
     /// The event being set up in the "New Event" sheet. Nothing is saved until it is added.
     @Published var draft: CountdownEvent?
@@ -62,7 +69,11 @@ final class AppModel: ObservableObject {
         }
         events = loaded
         let sorted = EventStore.sorted(loaded, at: Date())
-        selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil } ?? sorted.first)?.id
+        // The event that was open last time, if it is still there.
+        let last = Snapshot.isDemo ? nil : UserDefaults.standard.string(forKey: Self.selectionKey)
+            .flatMap { id in sorted.first { $0.id.uuidString == id } }
+        selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil }
+            ?? last ?? sorted.first)?.id
         newEventWaitingForWindow = Snapshot.opensNew
         let center = NotificationCenter.default
         center.addObserver(
@@ -378,8 +389,9 @@ struct EventCommands: Commands {
 /// slots, `--placed` to act as if the Slot 1 widget were on the desktop
 /// (`--placed=1,3` for the widgets of other slots), `--due` to make the
 /// repeating demo event due today or `--custom` to have it repeat every two
-/// weeks. A popover is a window of its own: add `--screen` to take the picture
-/// off the screen, with the popover in it. Nothing is saved in either mode.
+/// weeks. `--contrast` outlines the controls as Increase Contrast does. A
+/// popover is a window of its own: add `--screen` to take the picture off the
+/// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
     static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
 
@@ -392,6 +404,9 @@ enum Snapshot {
     /// `--custom` gives the repeating demo event, and the draft in the New
     /// Event sheet, a custom repeat.
     static let customRepeat = isDemo && CommandLine.arguments.contains("--custom")
+
+    /// `--contrast` outlines the controls as Increase Contrast does.
+    static let contrast = isDemo && CommandLine.arguments.contains("--contrast")
 
     /// `--slots` opens the slot picker, to picture it.
     static let opensSlots = isDemo && CommandLine.arguments.contains("--slots")

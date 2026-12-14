@@ -29,6 +29,12 @@ swiftc "${SWIFT_FLAGS[@]}" -application-extension \
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
 cp Resources/Widget-Info.plist "$APPEX/Contents/Info.plist"
 
+# The words that change with a count, per language. The widget is a bundle of
+# its own and looks in its own copy.
+mkdir -p "$APPEX/Contents/Resources"
+cp -R Resources/*.lproj "$APP/Contents/Resources/"
+cp -R Resources/*.lproj "$APPEX/Contents/Resources/"
+
 echo "==> Icon"
 ICONSET="build/AppIcon.iconset"
 mkdir -p "$ICONSET"

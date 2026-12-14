@@ -7,6 +7,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: 0) {
@@ -43,6 +44,21 @@ struct ContentView: View {
         } message: {
             Text("This removes it from Dayslats and from any widget showing it.")
         }
+        // Last, so the sheet and the popovers hear of it too.
+        .environment(\.strongEdges, contrast == .increased || Snapshot.contrast)
+    }
+}
+
+/// True while Increase Contrast is on in System Settings: faint fills get an
+/// outline and hairlines are drawn heavier.
+private struct StrongEdgesKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var strongEdges: Bool {
+        get { self[StrongEdgesKey.self] }
+        set { self[StrongEdgesKey.self] = newValue }
     }
 }
 
@@ -65,15 +81,34 @@ struct WindowChrome: NSViewRepresentable {
 /// the background: Fog in light mode, Ink in dark mode.
 private struct Hairline<S: InsettableShape>: ViewModifier {
     let shape: S
+    @Environment(\.strongEdges) private var strong
 
     func body(content: Content) -> some View {
-        content.overlay(shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+        content.overlay(shape.strokeBorder(Color.primary.opacity(strong ? 0.6 : 0.18), lineWidth: 1))
+    }
+}
+
+/// An outline for a control that is otherwise only a faint fill. Drawn when
+/// Increase Contrast is on in System Settings, and not at all without it.
+private struct ContrastEdge<S: InsettableShape>: ViewModifier {
+    let shape: S
+    var shown = true
+    @Environment(\.strongEdges) private var strong
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if shown, strong { shape.strokeBorder(Color.primary.opacity(0.6), lineWidth: 1) }
+        }
     }
 }
 
 extension View {
     fileprivate func hairline<S: InsettableShape>(_ shape: S) -> some View {
         modifier(Hairline(shape: shape))
+    }
+
+    func contrastEdge<S: InsettableShape>(_ shape: S, shown: Bool = true) -> some View {
+        modifier(ContrastEdge(shape: shape, shown: shown))
     }
 }
 
@@ -135,6 +170,7 @@ struct Sidebar: View {
                     .frame(height: 24)
                     .background(Color.primary.opacity(0.07))
                     .clipShape(Capsule())
+                    .contrastEdge(Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -230,7 +266,8 @@ struct SidebarRow: View {
                 .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .opacity(finished ? 0.55 : 1)
                 .overlay(alignment: .bottomTrailing) {
-                    if showing { ShowingBadge(ringed: true).offset(x: 4, y: 4) }
+                    // Hangs off the tile's trailing corner, on either side.
+                    if showing { ShowingBadge(ringed: true).padding([.bottom, .trailing], -4) }
                 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.displayTitle)
@@ -260,7 +297,7 @@ struct SidebarRow: View {
                 .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.phrase)" } ?? subtitle)
             }
             Spacer(minLength: 6)
-            if Int(h.value) == nil {
+            if h.isWord {
                 // The end day itself: "Done", or "Today" for a repeating event.
                 Text(h.value)
                     .font(Face.title(12))
@@ -274,7 +311,7 @@ struct SidebarRow: View {
                         .font(Face.numeral(25))
                         .padding(.bottom, -6)
                         .contentTransition(.numericText())
-                    Text(h.unit.hasPrefix("hour") ? "h" : "d")
+                    Text(h.isHours ? "h" : "d")
                         .font(Face.text(11))
                         .foregroundStyle(.secondary)
                         .padding(.top, 5)
@@ -286,6 +323,7 @@ struct SidebarRow: View {
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.primary.opacity(selected ? 0.09 : 0)))
+        .contrastEdge(RoundedRectangle(cornerRadius: 10, style: .continuous), shown: selected)
         .contentShape(Rectangle())
     }
 
@@ -644,14 +682,14 @@ struct DateFields: View {
     var body: some View {
         HStack(spacing: 8) {
             DateButton(label: "Start date", date: start, earliest: nil, event: event)
-            Image(systemName: "arrow.right")
+            Image(systemName: "arrow.forward")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             DateButton(
                 label: "End date", date: $event.end, earliest: Self.dayAfter(event.start), event: event,
                 startsOpen: Snapshot.opensCalendar && !Snapshot.opensNew)
-            Text(event.spanDays == 1 ? "1 day in total" : "\(event.spanDays) days in total")
+            Text(Counted.text("span.days", event.spanDays, one: "%lld day in total", other: "%lld days in total"))
                 .font(Face.text(12))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 8)
@@ -690,6 +728,7 @@ struct Chip: View {
                 .frame(height: 28)
                 .background(selected ? Color.primary : Color.primary.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous), shown: !selected)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -836,9 +875,10 @@ struct RepeatField: View {
             .frame(height: 28)
             .background(Color.primary.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous))
             ForEach(Recurrence.Unit.allCases) { unit in
                 Chip(
-                    label: recurrence.count == 1 ? unit.rawValue : "\(unit.rawValue)s",
+                    label: unit.name(for: recurrence.count),
                     selected: recurrence.unit == unit
                 ) { choose(Recurrence(every: recurrence.count, unit: unit)) }
             }
@@ -930,6 +970,7 @@ struct DateButton: View {
             .frame(height: 28)
             .background(Color.primary.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1150,6 +1191,7 @@ struct IconPicker: View {
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(selected ? 0.35 : 0), lineWidth: 1))
+                        .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

@@ -115,6 +115,7 @@ struct SlotPicker: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(Color.primary.opacity(current ? 0.09 : 0), lineWidth: 1))
+            .contrastEdge(RoundedRectangle(cornerRadius: 9, style: .continuous), shown: current || lit)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -258,6 +259,7 @@ struct DockButton: View {
             return configuration.label
                 .background(Color.primary.opacity(fill))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contrastEdge(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
         }
     }
