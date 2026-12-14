@@ -89,6 +89,8 @@ extension CountdownEvent {
 struct EventSurface: View {
     let event: CountdownEvent
     let now: Date
+    /// See `EventCard.reveal`.
+    var reveal = 1.0
 
     var body: some View {
         GeometryReader { geo in
@@ -96,10 +98,67 @@ struct EventSurface: View {
                 event.surface
                 if event.style == .gradient {
                     event.remainderTint
-                        .frame(width: geo.size.width * (1 - event.progress(at: now)))
+                        .frame(width: geo.size.width * (1 - event.progress(at: now) * reveal))
                 }
             }
         }
+    }
+}
+
+// MARK: Marks
+
+/// A row of slats, lit up to `progress`. Animatable, so a change of progress
+/// runs along the row a slat at a time instead of fading them all at once.
+struct SlatRow: View, Animatable {
+    let count: Int
+    var progress: Double
+    var spacing: CGFloat = 2
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let filled = Int((progress * Double(count)).rounded(.down))
+        HStack(spacing: spacing) {
+            ForEach(0..<count, id: \.self) { index in
+                Rectangle().opacity(index < filled ? 1 : 0.28)
+            }
+        }
+        // Each slat switches on outright; the sweep is the animation.
+        .transaction { $0.animation = nil }
+    }
+}
+
+/// Rows of squares, lit in reading order up to `progress`. Animatable, like `SlatRow`.
+struct DotGrid: View, Animatable {
+    let columns: Int
+    let rows: Int
+    var progress: Double
+    /// The side of a square, or nil to share out the width.
+    var side: CGFloat? = nil
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let filled = Int((progress * Double(columns * rows)).rounded())
+        VStack(spacing: 2) {
+            ForEach(0..<rows, id: \.self) { row in
+                HStack(spacing: 2) {
+                    ForEach(0..<columns, id: \.self) { column in
+                        Rectangle()
+                            .opacity(row * columns + column < filled ? 1 : 0.28)
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(width: side, height: side)
+                    }
+                }
+            }
+        }
+        .transaction { $0.animation = nil }
     }
 }
 
@@ -112,8 +171,13 @@ struct EventCard: View {
     let now: Date
     /// True for the medium (wide) widget size.
     var wide = false
+    /// How much of the progress is drawn, from 0 to 1. The app raises it from
+    /// 0 as a card comes on show, so the marks fill up to today. The number
+    /// and the percentage always tell the truth.
+    var reveal = 1.0
 
     private var progress: Double { event.progress(at: now) }
+    private var drawn: Double { progress * reveal }
     private var ink: Color { event.onSurface }
     private var headlineText: (value: String, unit: String) { event.headline(at: now) }
 
@@ -149,6 +213,7 @@ struct EventCard: View {
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
                 .opacity(0.9)
+                .contentTransition(.symbolEffect(.replace))
         }
     }
 
@@ -160,6 +225,8 @@ struct EventCard: View {
             .font(Face.numeral(tailed ? size * 0.8 : size))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
+            // Where a change is animated, the digits roll to the new count.
+            .contentTransition(.numericText(value: Double(headlineText.value) ?? 0))
             // DIN Condensed carries deep descender space below its numerals.
             .padding(.bottom, tailed ? 0 : -size * 0.2)
     }
@@ -184,6 +251,7 @@ struct EventCard: View {
                 Text("\(Int((progress * 100).rounded()))%")
                     .font(Face.text(12))
                     .opacity(0.85)
+                    .contentTransition(.numericText(value: progress))
             }
         }
     }
@@ -194,35 +262,17 @@ struct EventCard: View {
     private var slatsBody: some View {
         let cap = wide ? 80 : 36
         let count = max(1, min(cap, event.spanDays))
-        let filled = Int((progress * Double(count)).rounded(.down))
         return VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 68)
-            HStack(spacing: count > 50 ? 1.5 : 2) {
-                ForEach(0..<count, id: \.self) { index in
-                    Rectangle().opacity(index < filled ? 1 : 0.28)
-                }
-            }
-            .frame(height: 24)
+            SlatRow(count: count, progress: drawn, spacing: count > 50 ? 1.5 : 2)
+                .frame(height: 24)
         }
     }
 
     private var gridBody: some View {
-        let columns = wide ? 24 : 12
-        let rows = 3
-        let filled = Int((progress * Double(columns * rows)).rounded())
-        return VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 56)
-            VStack(spacing: 2) {
-                ForEach(0..<rows, id: \.self) { row in
-                    HStack(spacing: 2) {
-                        ForEach(0..<columns, id: \.self) { column in
-                            Rectangle()
-                                .opacity(row * columns + column < filled ? 1 : 0.28)
-                                .aspectRatio(1, contentMode: .fit)
-                        }
-                    }
-                }
-            }
+            DotGrid(columns: wide ? 24 : 12, rows: 3, progress: drawn)
         }
     }
 
@@ -241,7 +291,7 @@ struct EventCard: View {
             ZStack {
                 Circle().stroke(lineWidth: 11).opacity(0.28)
                 Circle()
-                    .trim(from: 0, to: max(0.001, progress))
+                    .trim(from: 0, to: max(0.001, drawn))
                     .stroke(style: StrokeStyle(lineWidth: 11, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
             }
