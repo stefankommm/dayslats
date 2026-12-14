@@ -516,6 +516,8 @@ final class AppModel: ObservableObject {
 struct DayslatsApp: App {
     @StateObject private var model = AppModel()
 
+    init() { Snapshot.stayBehind() }
+
     var body: some Scene {
         Window("Dayslats", id: "main") {
             ContentView()
@@ -787,6 +789,15 @@ enum Snapshot {
     /// nothing has to be seen while it is made: every window, sheet and
     /// popover is see-through from the moment it exists, and the app stays out
     /// of the Dock and behind whatever is in front.
+    /// Called before the app has launched. An app comes to the front as it
+    /// launches, and one that only later turns out to be taking a picture
+    /// has by then had the keyboard for a second. Out of the Dock from the
+    /// very start, it never comes forward at all.
+    static func stayBehind() {
+        guard path != nil, !CommandLine.arguments.contains("--screen") else { return }
+        NSApplication.shared.setActivationPolicy(.accessory)
+    }
+
     private static func hideWindows() {
         NSApplication.shared.setActivationPolicy(.accessory)
         let hide: (Notification) -> Void = { note in
