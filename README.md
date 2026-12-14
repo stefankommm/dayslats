@@ -23,6 +23,9 @@ widgets.
   shows the days left and how much of the wait is already behind you.
 - **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
   every week, month or year, or every so many days.
+- **The time ahead.** Every countdown on one timeline, so you can see what
+  falls close together and how much room there is before the next one. In the
+  window, and as a widget.
 - **Desktop and Notification Centre widgets**, small and medium, plus a list
   of all events in medium and large.
 - **Five card styles and nine colours**, or any colour of your own.
@@ -117,6 +120,24 @@ Rounds are counted from the dates you gave, so rent due on the 31st falls on
 A finished countdown can be set to repeat as well; it picks up at the round
 that is running now.
 
+### The time ahead
+
+**Time ahead**, at the top of the sidebar (⌘T), draws every countdown on one
+timeline that starts today. Each event has a lane, in the sidebar's order, and
+its wait is a row of slats: a day each at **4 weeks** and **3 months**, a week
+each at **A year**. The taller slat is the end day, with the days left beside
+it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-dark.png">
+  <img src="docs/time-ahead-light.png" alt="The time ahead: six countdowns as lanes of slats on one timeline of four weeks">
+</picture>
+
+A repeating countdown shows its coming rounds as fainter end marks further
+along its lane. An event that ends past the far edge runs out to it, with its
+date under **Later**, and finished events are left out. Click a lane to open
+that event. Dayslats remembers the horizon you chose.
+
 ### Widgets
 
 ![The three steps Dayslats shows for placing a widget](docs/widget-setup.png)
@@ -131,6 +152,7 @@ the desktop or into Notification Centre.
 | Slot 1 to Slot 4 | Always the event you assign to that slot in the app |
 | Next up | Changes by itself: whichever event ends soonest, of those still counting down |
 | All events | A list of your countdowns, soonest first, and how many more there are |
+| Time ahead | The next four weeks as a timeline, with a lane for each of your next countdowns |
 
 **Widgets**, at the foot of the sidebar, lists all four slots: which event each
 one holds, and whether its widget has been placed yet. A green tick means the
@@ -140,9 +162,17 @@ empty slot to put the selected event there.
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
 To show an event in a different slot widget, use **Change Slot**; **Unassign**
-takes it off its widget. **Next up** and **All events** fill themselves in and
-need no setup. Click a widget to open Dayslats on the event it shows, and
-right-click a placed widget to switch between small and medium.
+takes it off its widget. **Next up**, **All events** and **Time ahead** fill
+themselves in and need no setup. Click a widget to open Dayslats on the event
+it shows, and right-click a placed widget to switch between small and medium.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-widget-dark.png">
+  <img src="docs/time-ahead-widget-light.png" width="620" alt="The Time ahead widget, medium and large">
+</picture>
+
+**Time ahead** comes in medium and large. Click a lane to open that event, or
+anywhere else on it to open the timeline in Dayslats.
 
 If widgets stop updating or come up blank after you replace the app with a
 newer copy, open Dayslats once: it restarts its widgets on the first launch of
@@ -186,6 +216,7 @@ Sources/App      the window, the event studio and the Settings window
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card styles
+                 render-time-ahead.swift draws the Time ahead widget
                  frame-shot.swift frames a window picture for this page
                  render-dmg-background.swift and dmg-settings.py lay out the disk image
                  render-social-preview.swift draws the banner above
@@ -203,7 +234,8 @@ touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
 picture of it and quits. The flags that pick what is shown are listed in the
 `Snapshot` comment in `Sources/App/DayslatsApp.swift`. The window pictures above
 are made this way and framed with `scripts/frame-shot.swift`; the card styles
-come from `scripts/render-cards.swift`. Set `DAYSLATS_EVENTS` to a path to run
+come from `scripts/render-cards.swift` and the Time ahead widget from
+`scripts/render-time-ahead.swift`. Set `DAYSLATS_EVENTS` to a path to run
 the app on an events file other than the real one.
 
 Every push is built on GitHub Actions, and pushing a `v*` tag publishes a
