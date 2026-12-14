@@ -9,8 +9,8 @@
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20WidgetKit-orange)
 
 **Not long now.** A free, open-source countdown and progress app for macOS. Track the days left
-until a launch, a trip, a deadline or a birthday, in a window and in desktop
-widgets.
+until a launch, a trip, a deadline or a birthday, or count the days since a day
+that mattered, in a window and in desktop widgets.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
@@ -21,17 +21,18 @@ widgets.
 
 - **Countdowns with progress.** Every event has a start and an end, so Dayslats
   shows the days left and how much of the wait is already behind you.
-- **Ready-made countdowns.** This year, this month, the weekend, Christmas, a
-  birthday: one click adds a countdown, and the ones that count time itself
-  never run out.
-- **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
-  every week, month or year, or every so many days.
 - **Counting up.** The days since you quit smoking, started the job or moved
   in. A count-up never ends: it works its way from one milestone to the next,
   100 days, a year, two years.
+- **Ready-made countdowns.** This year, this month, the weekend, Christmas, a
+  birthday, a new job: one click adds one, and the ones that count time itself
+  never run out.
+- **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
+  every week, month or year, or every so many days.
 - **Desktop and Notification Centre widgets**, small and medium, plus a list
   of all events in medium and large.
-- **Six card styles and nine colours**, or any colour of your own.
+- **Six card styles and nine colours**, or any colour of your own. The newest,
+  **Tally**, draws one square for each day left.
 - **Private by design.** No account, no network access, no analytics. Events
   live in one JSON file on your Mac.
 - **No Xcode needed.** The app and its widget extension build with the Command
@@ -81,7 +82,8 @@ Dayslats starts with one example event, New Year, and a page of ready-made
 countdowns. Click one of those to add it, or add an event of your own:
 
 1. Press **New Event** (⌘N), give it a name and an end date, and press **Add
-   Event**. Leave **Give it a desktop widget** ticked.
+   Event**. Leave **Give it a desktop widget** ticked. (A new event counts
+   down; for a day that is behind you, choose **Count up from** at the top.)
 2. Pick a style, a colour and an icon. The small and medium widgets at the top
    of the window redraw as you go.
 3. Dayslats has assigned the event to a numbered slot, say **Slot 1**, and
@@ -105,7 +107,7 @@ delete (⌘⌫) the selected event.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ready-made-dark.png">
-  <img src="docs/ready-made-light.png" alt="The ready-made countdowns: time itself, dates everyone has, and starters that need a date">
+  <img src="docs/ready-made-light.png" alt="The ready-made countdowns: time itself, counting up, dates everyone has, and starters that need a date">
 </picture>
 
 The ready-made countdowns are on show while no event is open: on the first
@@ -117,7 +119,7 @@ empties it again. One that is already in your list wears a tick.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/new-event-dark.png">
-  <img src="docs/new-event-light.png" alt="The New Event sheet: the plain form, with Need an idea? beside the first question">
+  <img src="docs/new-event-light.png" alt="The New Event sheet: the plain form, with Need an idea? beside the question for its name">
 </picture>
 
 <picture>
@@ -128,19 +130,20 @@ empties it again. One that is already in your list wears a tick.
 | Group | What is in it |
 | --- | --- |
 | Time itself | This year, This quarter, This month, This week and The weekend |
+| Counting up | New job and Smoke-free: the form opens for the day it started |
 | Dates everyone has | New Year, Christmas, Halloween, Valentine’s Day, Spring and Summer, and the end of the tax year where it is not the end of the calendar year |
 | Yours, with a date | Birthday, Anniversary, Payday, Rent, Holiday and Deadline: the form opens for the date |
 
 The countdowns of time itself follow the calendar, so they always have
-something to show: **This year** reads “17 days left” under the name 2026, and
-at midnight on New Year’s Eve it moves on to 2027. They are called after what they
+something to show: on 14 December **This year** reads “17 days left” under the
+name 2026, and at midnight on New Year’s Eve it moves on to 2027. They are called after what they
 count, 2026, Q4 2026 or December, until you give them a name of your own, and
 their dates are the calendar’s, not yours to set. **The weekend** counts to
 the next weekend as your region has it, and reads **Today** on its first day.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ready-made-year-dark.png">
-  <img src="docs/ready-made-year-light.png" alt="This year as a countdown: 17 days left of 2026, 95 % gone">
+  <img src="docs/ready-made-year-light.png" alt="This year as a countdown in December: 2026, 95 % gone">
 </picture>
 
 Everything is worked out on your Mac from today’s date and the region it is
@@ -148,6 +151,48 @@ set to. Spring and summer begin on the usual date of the equinox or solstice
 for your hemisphere, which can be a day out in a given year, and the tax year
 ends are a short fixed list (the United Kingdom, Australia, New Zealand, India,
 Hong Kong, Pakistan and Bangladesh).
+
+### Counting up
+
+Some dates are behind you and worth keeping count of: the first day at a new
+job, a last cigarette, the day you moved in. In the New Event sheet choose
+**Count up from** and give the day it started, today or earlier, or start from
+**New job** or **Smoke-free** among the ready-made ones. A count-up has no end
+date and no repeat, and never moves to Finished; the sidebar keeps these
+events in a group of their own, **Counting up**, under the countdowns.
+**Counts**, in the window, turns a countdown into a count-up and back.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-new-dark.png">
+  <img src="docs/count-up-new-light.png" alt="The New Event sheet set to Count up from, with the ready-made countdowns beside it">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-dark.png">
+  <img src="docs/count-up-light.png" alt="A count-up selected in the Dayslats window: 128 days since, on the way to 200">
+</picture>
+
+With no end to measure against, the cards draw the way to the next milestone:
+10, 30, 50, 100 and 200 days, then every anniversary. The slats fill towards
+100 days and start over towards 200, and Tally has a square for each day still
+to go. The medium widget names the milestone ahead and the day it falls on.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-cards-dark.png">
+  <img src="docs/count-up-cards-light.png" alt="Count-ups in the six card styles">
+</picture>
+
+On the day itself the card reads **100 days today**, or **2 years today**, and
+the row in the list says the same. The next day it is back to counting, and
+Tally's squares are the days to the milestone after.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-milestone-cards-dark.png">
+  <img src="docs/count-up-milestone-cards-light.png" alt="The same six cards on a milestone day">
+</picture>
+
+A count-up takes a slot widget like any other event. **Next up** leaves
+count-ups out, and **All events** lists them after the countdowns.
 
 ### When a countdown ends
 
@@ -171,40 +216,15 @@ Rounds are counted from the dates you gave, so rent due on the 31st falls on
 A finished countdown can be set to repeat as well; it picks up at the round
 that is running now.
 
-### Counting up
+### Card styles
 
-Some dates are behind you and worth keeping count of: the first day at a new
-job, a last cigarette, the day you moved in. In the New Event sheet choose
-**Count up from** and give the day it started, today or earlier. A count-up
-has no end date and no repeat, and never moves to Finished; the sidebar keeps
-these events in a group of their own, **Counting up**, under the countdowns.
-**Counts**, in the window, turns a countdown into a count-up and back.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-dark.png">
-  <img src="docs/count-up-light.png" alt="A count-up selected in the Dayslats window: 128 days since, on the way to 200">
-</picture>
-
-With no end to measure against, the cards draw the way to the next milestone:
-10, 30, 50, 100 and 200 days, then every anniversary. The slats fill towards
-100 days and start over towards 200. The medium widget names the milestone
-ahead and the day it falls on.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-cards-dark.png">
-  <img src="docs/count-up-cards-light.png" alt="Count-ups in the five card styles">
-</picture>
-
-On the day itself the card reads **100 days today**, or **2 years today**, and
-the row in the list says the same. The next day it is back to counting.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-milestone-cards-dark.png">
-  <img src="docs/count-up-milestone-cards-light.png" alt="The same five cards on a milestone day">
-</picture>
-
-A count-up takes a slot widget like any other event. **Next up** leaves
-count-ups out, and **All events** lists them after the countdowns.
+**Style**, in the window, has six ways to draw an event: **Slats**, **Grid**,
+**Tally**, **Fill**, **Dial** and **Numeral**. Most draw how much of the wait
+is behind you. Tally draws what is still ahead: one square for each day left,
+so ten days is ten squares. The squares are as large as the card allows and
+shrink as the count grows; past what fits, a square stands for several days,
+and on the last day they are hours. **Settings** picks the style a new event
+starts in.
 
 ### Widgets
 
@@ -291,10 +311,13 @@ strip along the foot of the window says so.
 For development, `Dayslats --demo` opens the window on demo events without
 touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
 picture of it and quits. The flags that pick what is shown are listed in the
-`Snapshot` comment in `Sources/App/DayslatsApp.swift`; `--first`, `--time`,
-`--ideas` and `--ready=year` picture the ready-made countdowns. The window pictures above
-are made this way and framed with `scripts/frame-shot.swift`; the card styles
-come from `scripts/render-cards.swift`. Set `DAYSLATS_EVENTS` to a path to run
+`Snapshot` comment in `Sources/App/DayslatsApp.swift`: `--first`, `--time`,
+`--ideas` and `--ready=year` picture the ready-made countdowns, and `--up` and
+`--since=100` count-ups. A snapshot shows no window and does not take the
+keyboard. The window pictures above are made this way and framed with
+`scripts/frame-shot.swift`; the card styles come from
+`scripts/render-cards.swift`, which takes `--up` and `--milestone` for
+count-ups. Set `DAYSLATS_EVENTS` to a path to run
 the app on an events file other than the real one.
 
 Every push is built on GitHub Actions, and pushing a `v*` tag publishes a

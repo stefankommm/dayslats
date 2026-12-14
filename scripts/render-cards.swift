@@ -118,10 +118,10 @@ struct RenderCards {
         let counting = [
             since("Smoke-free", "leaf.fill", "#E3E6EA", .bar, days: reached ? 100 : 64),
             since("New job", "briefcase.fill", "#6B3FA0", .dots, days: reached ? 200 : 128),
-            since("Running streak", "figure.run", "#12735F", .tally, days: reached ? 30 : 23),
+            since("Running", "figure.run", "#12735F", .tally, days: reached ? 30 : 23),
             since("Together", "heart.fill", "#E23D28", .gradient, days: reached ? twoYears : 612),
-            since("Learning Dutch", "book.fill", "#F27B21", .ring, days: reached ? 50 : 41),
-            since("In the new flat", "house.fill", "#17171C", .number, days: reached ? anniversary : 341),
+            since("Guitar", "music.note", "#F27B21", .ring, days: reached ? 50 : 41),
+            since("New flat", "house.fill", "#17171C", .number, days: reached ? anniversary : 341),
         ]
         let countdowns = [
             make("New Year 2027", "sparkles", "#2346E8", .bar, left: 27, span: 365),
