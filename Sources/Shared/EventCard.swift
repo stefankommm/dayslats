@@ -57,6 +57,13 @@ extension Color {
     }
 }
 
+extension String {
+    /// True for a headline such as "Today", whose tail hangs under the line.
+    /// The cards pull the space under the number in, which numerals and "Done"
+    /// leave empty.
+    var hasDescender: Bool { contains { "gjpqy".contains($0) } }
+}
+
 extension CountdownEvent {
     var surface: Color { Color(hex: colorHex) }
 
@@ -141,23 +148,45 @@ struct EventCard: View {
                 .lineLimit(wide ? 1 : 2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
+            if let recurrence = event.recurrence {
+                Image(systemName: "repeat")
+                    .font(.system(size: 10, weight: .bold))
+                    .opacity(0.8)
+                    .accessibilityLabel("Repeats \(recurrence.phrase)")
+            }
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
                 .opacity(0.9)
         }
     }
 
-    /// The number with its unit sitting on the same baseline.
-    private func numeralRow(size: CGFloat, showPercent: Bool = true) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 6) {
-            Text(headlineText.value)
-                .font(Face.numeral(size))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
+    /// The big number. A word with a tail, "Today", is set a size down and
+    /// keeps the room under the line that the tail needs.
+    private func numeral(_ size: CGFloat) -> some View {
+        let tailed = headlineText.value.hasDescender
+        return Text(headlineText.value)
+            .font(Face.numeral(tailed ? size * 0.8 : size))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            // DIN Condensed carries deep descender space below its numerals.
+            .padding(.bottom, tailed ? 0 : -size * 0.2)
+    }
+
+    /// "days left". Nothing at all when there is no unit to show.
+    @ViewBuilder private var unit: some View {
+        if !headlineText.unit.isEmpty {
             Text(headlineText.unit)
                 .font(Face.text(12))
                 .lineLimit(1)
                 .opacity(0.85)
+        }
+    }
+
+    /// The number with its unit sitting on the same baseline.
+    private func numeralRow(size: CGFloat, showPercent: Bool = true) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 6) {
+            numeral(size)
+            unit
             Spacer(minLength: 0)
             if wide && showPercent {
                 Text("\(Int((progress * 100).rounded()))%")
@@ -165,8 +194,6 @@ struct EventCard: View {
                     .opacity(0.85)
             }
         }
-        // DIN Condensed carries deep descender space below its numerals.
-        .padding(.bottom, -size * 0.2)
     }
 
     // MARK: Styles
@@ -215,15 +242,8 @@ struct EventCard: View {
         HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
-                Text(headlineText.value)
-                    .font(Face.numeral(wide ? 80 : 60))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .padding(.bottom, -(wide ? 80 : 60) * 0.2)
-                Text(headlineText.unit)
-                    .font(Face.text(12))
-                    .opacity(0.85)
-                    .padding(.top, 4)
+                numeral(wide ? 80 : 60)
+                unit.padding(.top, 4)
             }
             Spacer(minLength: 6)
             ZStack {
@@ -241,15 +261,8 @@ struct EventCard: View {
     private var numeralBody: some View {
         let size: CGFloat = wide ? 112 : 96
         return VStack(alignment: .leading, spacing: 0) {
-            Text(headlineText.value)
-                .font(Face.numeral(size))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .padding(.bottom, -size * 0.2)
-            Text(headlineText.unit)
-                .font(Face.text(12))
-                .opacity(0.85)
-                .padding(.top, 2)
+            numeral(size)
+            unit.padding(.top, 2)
         }
     }
 }
@@ -267,18 +280,28 @@ struct EventStrip: View {
             Image(systemName: event.symbol)
                 .font(.system(size: 11, weight: .bold))
                 .frame(width: 16)
-            Text(event.displayTitle)
-                .font(Face.title(12))
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                Text(event.displayTitle)
+                    .font(Face.title(12))
+                    .lineLimit(1)
+                if let recurrence = event.recurrence {
+                    Image(systemName: "repeat")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .opacity(0.7)
+                        .accessibilityLabel("Repeats \(recurrence.phrase)")
+                }
+            }
             Spacer(minLength: 6)
             Text(h.value)
-                .font(Face.numeral(22))
-                .padding(.bottom, -5)
-            Text(h.unit)
-                .font(Face.text(10))
-                .opacity(0.85)
-                .lineLimit(1)
-                .fixedSize()
+                .font(Face.numeral(h.value.hasDescender ? 19 : 22))
+                .padding(.bottom, h.value.hasDescender ? -1 : -5)
+            if !h.unit.isEmpty {
+                Text(h.unit)
+                    .font(Face.text(10))
+                    .opacity(0.85)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .foregroundStyle(event.onSurface)
         .padding(.horizontal, 10)

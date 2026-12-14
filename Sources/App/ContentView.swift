@@ -114,7 +114,7 @@ struct Sidebar: View {
     var body: some View {
         // Sorted once for the whole pass: finished events come after the rest.
         let sorted = model.sortedEvents
-        let split = sorted.firstIndex { $0.isOver(at: model.now) } ?? sorted.endIndex
+        let split = sorted.firstIndex { $0.isFinished(at: model.now) } ?? sorted.endIndex
         let upcoming = Array(sorted[..<split])
         let finished = Array(sorted[split...])
 
@@ -213,7 +213,7 @@ struct SidebarRow: View {
 
     var body: some View {
         let h = event.headline(at: now)
-        let over = event.isOver(at: now)
+        let finished = event.isFinished(at: now)
         HStack(spacing: 10) {
             Image(systemName: event.symbol)
                 .font(.system(size: 13, weight: .bold))
@@ -222,19 +222,32 @@ struct SidebarRow: View {
                 .background(event.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .hairline(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .opacity(over ? 0.55 : 1)
+                .opacity(finished ? 0.55 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.displayTitle)
                     .font(Face.title(13))
                     .lineLimit(1)
-                Text(subtitle)
-                    .font(Face.text(10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 3) {
+                    if let recurrence = event.recurrence {
+                        Image(systemName: "repeat")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .help("Repeats \(recurrence.phrase)")
+                    }
+                    Text(subtitle)
+                        .font(Face.text(10.5))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.phrase)" } ?? subtitle)
             }
             Spacer(minLength: 6)
-            if over {
-                Text(h.value == "Done" ? "Done" : "\(h.value)d ago")
+            if Int(h.value) == nil {
+                // The end day itself: "Done", or "Today" for a repeating event.
+                Text(h.value)
+                    .font(Face.title(12))
+            } else if finished {
+                Text("\(h.value)d ago")
                     .font(Face.text(11))
                     .foregroundStyle(.secondary)
             } else {
@@ -287,6 +300,11 @@ struct Studio: View {
                     WidgetTray(event: $event)
                     VStack(alignment: .leading, spacing: 18) {
                         row("Dates") { DateFields(event: $event) }
+                        row("Repeat", alignment: .top, labelInset: 7) {
+                            RepeatField(
+                                event: $event, now: model.now,
+                                stored: model.events.first { $0.id == event.id } ?? event)
+                        }
                         row("Style", alignment: .top) { StylePicker(event: $event, now: model.now) }
                         row("Colour") { SwatchPicker(colorHex: $event.colorHex) }
                         row("Icon", alignment: .top) { IconPicker(event: $event) }
@@ -349,7 +367,7 @@ struct Studio: View {
     }
 
     private func row<Content: View>(
-        _ label: String, alignment: VerticalAlignment = .center,
+        _ label: String, alignment: VerticalAlignment = .center, labelInset: CGFloat = 3,
         @ViewBuilder content: () -> Content
     ) -> some View {
         HStack(alignment: alignment, spacing: 0) {
@@ -357,7 +375,7 @@ struct Studio: View {
                 .font(Face.text(12))
                 .foregroundStyle(.secondary)
                 .frame(width: Self.labelWidth, alignment: .leading)
-                .padding(.top, alignment == .top ? 3 : 0)
+                .padding(.top, alignment == .top ? labelInset : 0)
             content()
             Spacer(minLength: 0)
         }
@@ -615,16 +633,229 @@ struct DateFields: View {
         Binding(
             get: { event.start },
             set: { newValue in
-                event.start = newValue
-                if event.end < Self.dayAfter(newValue) { event.end = Self.dayAfter(newValue) }
+                // Both dates in one write. Saved one at a time, a repeating
+                // event would drop a start that is still past its end.
+                var moved = event
+                moved.start = newValue
+                if moved.end < Self.dayAfter(newValue) { moved.end = Self.dayAfter(newValue) }
+                event = moved
             })
     }
 
     /// Midnight after the given moment: the earliest an event starting then can end.
-    static func dayAfter(_ date: Date) -> Date {
-        let calendar = Calendar.current
-        let day = calendar.startOfDay(for: date)
-        return calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+    static func dayAfter(_ date: Date) -> Date { Calendar.current.dayAfter(date) }
+}
+
+/// A choice in a short row of them. The chosen one is drawn solid.
+struct Chip: View {
+    let label: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(selected ? Face.title(12) : Face.text(12))
+                .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
+                .padding(.horizontal, 9)
+                .frame(height: 28)
+                .background(selected ? Color.primary : Color.primary.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Whether the event starts over when it ends, and under the choices, what
+/// that will mean for this event in plain words.
+struct RepeatField: View {
+    @EnvironmentObject private var model: AppModel
+    @Binding var event: CountdownEvent
+    let now: Date
+    /// The event as saved. A repeating event is shown on its current round,
+    /// but the rounds to come are counted from the dates it was given.
+    let stored: CountdownEvent
+    /// In the New Event sheet: leaves out the line about an event that does
+    /// not repeat.
+    let brief: Bool
+    // Written without the @State attribute: its macro needs full Xcode to compile.
+    /// True while Custom is the choice, which it can be with a repeat that
+    /// also has a name: every 1 week on the way to every 2.
+    private let custom: State<Bool>
+    /// The event as it was before a repeat was turned on in this visit. While
+    /// its dates stand, each repeat is tried on them, and Never puts them back.
+    private let before = State<CountdownEvent?>(initialValue: nil)
+    /// The count as typed, while it is being typed.
+    private let typed = State<String?>(initialValue: nil)
+    @FocusState private var typing: Bool
+
+    init(event: Binding<CountdownEvent>, now: Date, stored: CountdownEvent, brief: Bool = false) {
+        _event = event
+        self.now = now
+        self.stored = stored
+        self.brief = brief
+        let repeats = event.wrappedValue.recurrence
+        custom = State(initialValue: repeats.map { !Recurrence.presets.contains($0) } ?? false)
+    }
+
+    private static let presets: [(label: String, value: Recurrence)] = [
+        ("Weekly", .weekly), ("Monthly", .monthly), ("Yearly", .yearly),
+    ]
+
+    var body: some View {
+        let isCustom = custom.wrappedValue && event.recurrence != nil
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Chip(label: "Never", selected: event.recurrence == nil) {
+                    custom.wrappedValue = false
+                    choose(nil)
+                }
+                ForEach(Self.presets, id: \.label) { preset in
+                    Chip(label: preset.label, selected: !isCustom && event.recurrence == preset.value) {
+                        custom.wrappedValue = false
+                        choose(preset.value)
+                    }
+                }
+                Chip(label: "Custom", selected: isCustom) {
+                    custom.wrappedValue = true
+                    // Starts from the repeat it has, or from a fortnight.
+                    if event.recurrence == nil { choose(Recurrence(every: 2, unit: .week)) }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Repeat")
+            if isCustom, let recurrence = event.recurrence {
+                interval(recurrence)
+            }
+            if !(brief && event.recurrence == nil) {
+                Text(caption)
+                    .font(Face.text(11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: event.recurrence)
+        .animation(.snappy(duration: 0.2), value: isCustom)
+    }
+
+    /// Sets the repeat, in one write. A repeat turned on in this visit is a
+    /// try-out: until a date is changed, every choice is counted from the
+    /// dates the event had, so the order of the tries does not matter and
+    /// Never gives a finished event its dates back.
+    private func choose(_ repeats: Recurrence?, whileTyping: Bool = false) {
+        var was = before.wrappedValue
+        if stored.recurrence == nil, repeats != nil {
+            was = stored
+            before.wrappedValue = stored
+        }
+        var next = event
+        if let was, was.start == stored.start, was.end == stored.end {
+            next.start = was.start
+            next.end = was.end
+        } else {
+            before.wrappedValue = nil
+        }
+        next.recurrence = repeats
+        if !whileTyping { endTyping() }
+        event = next
+    }
+
+    private func endTyping() {
+        typed.wrappedValue = nil
+        typing = false
+    }
+
+    /// "Every [ 2 ] days weeks months years": a custom repeat, spelt out.
+    private func interval(_ recurrence: Recurrence) -> some View {
+        // Taken as it is typed: a click on a unit or on Add Event does not
+        // end the edit of a text field, and would otherwise leave it unsaved.
+        let count = Binding<String>(
+            get: { typed.wrappedValue ?? String(recurrence.count) },
+            set: { text in
+                let digits = String(text.filter { ("0"..."9").contains($0) }.prefix(3))
+                guard digits != typed.wrappedValue else { return }
+                typed.wrappedValue = digits
+                if let number = Int(digits), number >= 1, number != recurrence.count {
+                    choose(Recurrence(every: number, unit: recurrence.unit), whileTyping: true)
+                }
+            })
+        return HStack(spacing: 6) {
+            Text("Every")
+                .font(Face.text(12))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            HStack(spacing: 0) {
+                nudge("minus", "Fewer", to: recurrence.count - 1, of: recurrence)
+                TextField("Count", text: count)
+                    .textFieldStyle(.plain)
+                    .font(Face.title(12.5))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.center)
+                    .frame(width: 30)
+                    .focused($typing)
+                    // Return or Escape ends the edit. In the window that gives
+                    // the arrow keys back to the list.
+                    .onSubmit { finishTyping() }
+                    .onExitCommand { finishTyping() }
+                    .onChange(of: typing) { _, on in if !on { typed.wrappedValue = nil } }
+                    .accessibilityLabel("Every how many")
+                nudge("plus", "More", to: recurrence.count + 1, of: recurrence)
+            }
+            .frame(height: 28)
+            .background(Color.primary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            ForEach(Recurrence.Unit.allCases) { unit in
+                Chip(
+                    label: recurrence.count == 1 ? unit.rawValue : "\(unit.rawValue)s",
+                    selected: recurrence.unit == unit
+                ) { choose(Recurrence(every: recurrence.count, unit: unit)) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Custom repeat")
+    }
+
+    private func finishTyping() {
+        endTyping()
+        if !brief { model.sidebarFocusRequests += 1 }
+    }
+
+    /// A step down or up. Greyed out at either end of what the count can be.
+    private func nudge(_ symbol: String, _ label: String, to count: Int, of recurrence: Recurrence) -> some View {
+        let possible = (1...Recurrence.longest).contains(count)
+        return Button {
+            choose(Recurrence(every: count, unit: recurrence.unit))
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .frame(width: 22, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .opacity(possible ? 1 : 0.35)
+        .disabled(!possible)
+        .accessibilityLabel(label)
+    }
+
+    private var caption: String {
+        guard event.recurrence != nil else {
+            guard event.isOver(at: now) else {
+                return "Counts down once. After the end date it moves to Finished."
+            }
+            let ended = Calendar.current.isDate(event.end, inSameDayAs: now)
+                ? "today" : event.end.formatted(date: .abbreviated, time: .omitted)
+            return "Ended \(ended). Choose how often it repeats to count down to the next one."
+        }
+        // The round after this one, which begins the day after this one ends.
+        let next = stored.resolved(at: Calendar.current.dayAfter(event.end)).end
+            .formatted(date: .abbreviated, time: .omitted)
+        if event.isOver(at: now) { return "Starts over tomorrow and counts down to \(next)." }
+        let end = event.end.formatted(date: .abbreviated, time: .omitted)
+        return "After \(end) it starts over and counts down to \(next)."
     }
 }
 
@@ -768,7 +999,7 @@ struct StyleGlyph: View {
                     .font(Face.numeral(30))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .padding(.bottom, -6)
+                    .padding(.bottom, value.hasDescender ? 0 : -6)
                     .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
             case .ring:
@@ -782,10 +1013,10 @@ struct StyleGlyph: View {
                 .frame(width: 28, height: 28)
             case .number:
                 Text(value)
-                    .font(Face.numeral(40))
+                    .font(Face.numeral(value.hasDescender ? 32 : 40))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .padding(.bottom, -8)
+                    .padding(.bottom, value.hasDescender ? 0 : -8)
                     .padding(.horizontal, 8)
             }
         }
@@ -904,7 +1135,7 @@ struct IconPicker: View {
 
 // MARK: New event
 
-/// Two questions, what and when, with the widget drawn live above them.
+/// Three questions, what, when and how often, with the widget drawn live above them.
 /// Nothing is saved until "Add Event".
 struct NewEventSheet: View {
     @EnvironmentObject private var model: AppModel
@@ -941,6 +1172,12 @@ struct NewEventSheet: View {
                     .font(Face.text(11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Does it repeat?")
+                    .font(Face.title(13))
+                RepeatField(event: $event, now: model.now, stored: event, brief: true)
             }
 
             if let slot = model.draftSlotOffer {
@@ -996,20 +1233,6 @@ struct NewEventSheet: View {
         let calendar = Calendar.current
         let target = calendar.date(byAdding: step, to: calendar.startOfDay(for: event.start)) ?? event.end
         let selected = Calendar.current.isDate(target, inSameDayAs: event.end)
-        return Button {
-            event.end = target
-        } label: {
-            Text(label)
-                .font(selected ? Face.title(12) : Face.text(12))
-                .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
-                .padding(.horizontal, 9)
-                .frame(height: 28)
-                .background(selected ? Color.primary : Color.primary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        return Chip(label: label, selected: selected) { event.end = target }
     }
 }

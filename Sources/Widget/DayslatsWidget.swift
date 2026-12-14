@@ -3,7 +3,13 @@ import WidgetKit
 
 struct DayslatsEntry: TimelineEntry {
     let date: Date
+    /// The events as they stand at `date`, repeating ones on their current round.
     let events: [CountdownEvent]
+
+    init(date: Date, events: [CountdownEvent]) {
+        self.date = date
+        self.events = events.map { $0.resolved(at: date) }
+    }
 }
 
 struct DayslatsProvider: TimelineProvider {
@@ -45,8 +51,12 @@ struct DayslatsProvider: TimelineProvider {
         let last = nextHour.addingTimeInterval(23 * 3600)
         var dates = Set((0..<24).map { nextHour.addingTimeInterval(Double($0) * 3600) })
         // And one the moment an event ends, where that is not on the hour, so
-        // it reads "Done" and Next up moves on without waiting for the hour.
-        dates.formUnion(events.map(\.end).filter { $0 > now && $0 < last })
+        // it reads "Done" or "Today" without waiting for the hour. The end is
+        // that of the round a repeating event is on now, and of the round it
+        // will be on by the last entry. Rolling over, and Next up moving on,
+        // happen at midnight, which is one of the hours above.
+        let ends = events.flatMap { [$0.resolved(at: now).end, $0.resolved(at: last).end] }
+        dates.formUnion(ends.filter { $0 > now && $0 < last })
         let entries = ([now] + dates.sorted()).map { DayslatsEntry(date: $0, events: events) }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
@@ -137,7 +147,9 @@ struct NextUpWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "local.dayslats.next", provider: DayslatsProvider()) { entry in
             SingleEventView(
-                event: entry.events.lazy.filter { !$0.isOver(at: entry.date) }
+                // Already on their current rounds. Current through the end
+                // day, so an event due today is still the one shown.
+                event: entry.events.lazy.filter { !$0.isFinished(at: entry.date) }
                     .min { $0.end < $1.end },
                 date: entry.date,
                 hint: "Nothing coming up.\nAdd an event in Dayslats")

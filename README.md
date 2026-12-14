@@ -24,6 +24,8 @@ widgets.
 
 - **Countdowns with progress.** Every event has a start and an end, so Dayslats
   shows both the days left and how much of the wait is already behind you.
+- **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
+  every week, month or year, or every so many days, so you add it once.
 - **Five card styles.** Slats, Grid, Fill, Dial and Numeral.
 - **Nine colours** named like paper stock, plus any custom colour.
 - **Desktop and Notification Centre widgets** in small, medium and large sizes.
@@ -83,9 +85,30 @@ step needs `python3`.
 3. Pick a style, a colour and an icon. The small and medium widgets at the top
    of the window redraw as you go, so what you see is what lands on the desktop.
 
-Finished events move to their own group at the bottom of the sidebar. The
-widgets keep counting after you close the window; Dayslats does not need to
+The widgets keep counting after you close the window; Dayslats does not need to
 stay open and puts nothing in the menu bar.
+
+### When a countdown ends
+
+On its end date a countdown reads **Done today**. From the next day it counts
+the days since, and moves to the **Finished** group at the bottom of the
+sidebar until you delete it.
+
+For something that comes round again, set **Repeat** to Weekly, Monthly or
+Yearly, when you add the event or later. **Custom** takes any other rhythm:
+every 10 days, every 2 weeks, every 3 months. A repeating countdown reads **Today**
+on its end date and starts over at midnight: the next round runs from the old
+end date to the same day one repeat on. The line under the choices
+names both dates.
+
+| Light | Dark |
+| --- | --- |
+| ![A monthly countdown, light mode](docs/repeat-light.png) | ![A monthly countdown, dark mode](docs/repeat-dark.png) |
+
+Rounds are counted from the dates you gave, so rent due on the 31st falls on
+28 February and on 31 March again. Widgets roll over too, with the app closed.
+A finished countdown can be set to repeat as well; it picks up at the round
+that is running now.
 
 ### Widgets
 
