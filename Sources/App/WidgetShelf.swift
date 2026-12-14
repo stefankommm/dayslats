@@ -5,7 +5,8 @@ import SwiftUI
 /// it a slot is only met one event at a time, in that event's own set-up steps.
 ///
 /// Click a slot that holds an event to go to that event. While the selected
-/// event has no widget, an empty slot shows a plus: click it to show the event there.
+/// event has no widget, an empty slot shows a plus: click it to put the event
+/// there.
 struct WidgetShelf: View {
     @EnvironmentObject private var model: AppModel
 
@@ -74,7 +75,9 @@ private struct ShelfRow: View {
     private var acts: Bool { occupant != nil || candidate != nil }
     /// Under the pointer, an empty slot names the event a click would put in it.
     private var offer: String? {
-        hovered.wrappedValue && occupant == nil ? candidate.map { "Show \($0.displayTitle)" } : nil
+        // Only a widget that is out can show it straight away.
+        hovered.wrappedValue && occupant == nil
+            ? candidate.map { "\(placed ? "Show" : "Assign") \($0.displayTitle)" } : nil
     }
 
     var body: some View {
@@ -119,7 +122,9 @@ private struct ShelfRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Slot \(slot), \(occupant?.displayTitle ?? "no event"), \(status.lowercased())")
         .accessibilityHint(
-            occupant != nil ? "Opens this event" : candidate.map { "Shows \($0.displayTitle) in this widget" } ?? "")
+            occupant != nil
+                ? "Opens this event"
+                : candidate.map { "\(placed ? "Shows" : "Puts") \($0.displayTitle) in this widget" } ?? "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -143,9 +148,13 @@ private struct ShelfRow: View {
             return placed
                 ? "Your Slot \(slot) widget is showing \(occupant.displayTitle)"
                 : "\(occupant.displayTitle) has Slot \(slot), but that widget is not on your desktop yet. "
-                    + "Click for the steps to add it."
+                    + (selected ? "" : "Click for the steps to add it.")
         }
-        if let candidate { return "Show \(candidate.displayTitle) in the Slot \(slot) widget" }
+        if let candidate {
+            return placed
+                ? "Show \(candidate.displayTitle) in your Slot \(slot) widget"
+                : "Give \(candidate.displayTitle) the Slot \(slot) widget. You get the steps to add it next."
+        }
         return placed
             ? "Your Slot \(slot) widget is out but has no event. Select an event without a widget to show it here."
             : "No event uses Slot \(slot). Select an event without a widget to show it here."
