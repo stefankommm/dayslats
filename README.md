@@ -31,7 +31,7 @@ widgets.
   100 days, a year, two years.
 - **Desktop and Notification Centre widgets**, small and medium, plus a list
   of all events in medium and large.
-- **Five card styles and nine colours**, or any colour of your own.
+- **Six card styles and nine colours**, or any colour of your own.
 - **Private by design.** No account, no network access, no analytics. Events
   live in one JSON file on your Mac.
 - **No Xcode needed.** The app and its widget extension build with the Command
@@ -39,7 +39,7 @@ widgets.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/cards-dark.png">
-  <img src="docs/cards-light.png" alt="The five card styles: Slats, Grid, Fill, Dial and Numeral">
+  <img src="docs/cards-light.png" alt="The six card styles: Slats, Grid, Tally, Fill, Dial and Numeral">
 </picture>
 
 ## Install

@@ -1585,7 +1585,7 @@ struct DateButton: View {
     }
 }
 
-/// The five card styles as small drawings in the event's colour.
+/// The six card styles as small drawings in the event's colour.
 struct StylePicker: View {
     @Binding var event: CountdownEvent
     let now: Date
@@ -1603,7 +1603,7 @@ struct StylePicker: View {
                     Hovering { hovered in
                         VStack(spacing: 6) {
                             StyleGlyph(event: event, style: style, now: now)
-                                .frame(width: 86, height: 52)
+                                .frame(width: 70, height: 52)
                                 .background(event.surface)
                                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                                 .hairline(RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -1701,11 +1701,17 @@ struct StyleGlyph: View {
         ZStack {
             switch style {
             case .bar:
-                SlatRow(count: 16, progress: progress)
+                SlatRow(count: 12, progress: progress)
                     .frame(height: 22)
                     .padding(.horizontal, 10)
             case .dots:
-                DotGrid(columns: 9, rows: 3, progress: progress, side: 6)
+                DotGrid(columns: 7, rows: 3, progress: progress, side: 6)
+            case .tally:
+                // Up to thirty, which still read as squares at this size. A
+                // finished event has none, and gets a few to show the style.
+                let left = event.tallyCount(at: now)
+                DayBoxes(count: left > 0 ? min(left, 30) : 6, alignment: .center)
+                    .frame(width: 50, height: 22)
             case .gradient:
                 GeometryReader { geo in
                     HStack(spacing: 0) {

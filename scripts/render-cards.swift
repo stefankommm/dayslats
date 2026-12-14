@@ -1,4 +1,4 @@
-// Draws the five card styles in a row, for the README.
+// Draws the six card styles in a row, for the README.
 // Build and run from the repository root:
 //   swiftc -parse-as-library Sources/Shared/*.swift scripts/render-cards.swift -o build/render-cards
 //   build/render-cards docs/cards-light.png
@@ -10,7 +10,7 @@
 import AppKit
 import SwiftUI
 
-/// The five styles side by side, each on a widget as the desktop shows it from
+/// The six styles side by side, each on a widget as the desktop shows it from
 /// macOS 26: lit from above, with the top and bottom edges catching the light.
 /// The ground is clear, so the sheet sits on a light page or a dark one; only
 /// the names under the cards change colour.
@@ -107,8 +107,9 @@ struct RenderCards {
             e.countsUp = true
             return e
         }
-        // The same five, part of the way to a milestone or on the day of one:
-        // 100 days, 200 days, two years, 30 days, and a first anniversary.
+        // The same six, part of the way to a milestone or on the day of one:
+        // 100 days, 200 days, 30 days, two years, 50 days, and a first
+        // anniversary.
         let reached = args.contains("--milestone")
         let anniversary = cal.dateComponents(
             [.day], from: cal.date(byAdding: .year, value: -1, to: today)!, to: today).day!
@@ -117,13 +118,15 @@ struct RenderCards {
         let counting = [
             since("Smoke-free", "leaf.fill", "#E3E6EA", .bar, days: reached ? 100 : 64),
             since("New job", "briefcase.fill", "#6B3FA0", .dots, days: reached ? 200 : 128),
+            since("Running streak", "figure.run", "#12735F", .tally, days: reached ? 30 : 23),
             since("Together", "heart.fill", "#E23D28", .gradient, days: reached ? twoYears : 612),
-            since("Running streak", "figure.run", "#12735F", .ring, days: reached ? 30 : 23),
+            since("Learning Dutch", "book.fill", "#F27B21", .ring, days: reached ? 50 : 41),
             since("In the new flat", "house.fill", "#17171C", .number, days: reached ? anniversary : 341),
         ]
         let countdowns = [
             make("New Year 2027", "sparkles", "#2346E8", .bar, left: 27, span: 365),
             make("Thesis deadline", "graduationcap.fill", "#F27B21", .dots, left: 42, span: 120),
+            make("Christmas", "snowflake", "#E23D28", .tally, left: 10, span: 357),
             make("Trip to Lisbon", "airplane", "#12735F", .gradient, left: 9, span: 60),
             make("Product launch", "flag.checkered", "#F5B700", .ring, left: 3, span: 30),
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),

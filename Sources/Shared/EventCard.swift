@@ -126,6 +126,20 @@ extension CountdownEvent {
         if let recurrence, period == nil { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
         return parts.joined(separator: ", ")
     }
+
+    /// The days the Tally style draws a square for. For a countdown the
+    /// squares say what the number says: the days left, or the hours on the
+    /// last day, and none once it is over. A count-up has no end to count
+    /// to, so its squares are the days to its next milestone, the one the
+    /// other styles fill towards; on a milestone day, the days to the one
+    /// after.
+    func tallyCount(at now: Date) -> Int {
+        if isCountUp {
+            let climb = climb(at: now)
+            return climb.next.days - climb.days
+        }
+        return isOver(at: now) ? 0 : headline(at: now).count ?? 0
+    }
 }
 
 // MARK: Card surface
@@ -208,6 +222,80 @@ struct DotGrid: View, Animatable {
     }
 }
 
+/// One square for each day still to come: ten days left is ten squares. The
+/// squares are as large as the room allows and shrink as the count grows.
+/// Past what fits at the smallest size, a square stands for several days.
+struct DayBoxes: View, Animatable {
+    let count: Int
+    /// The share of the squares on show, from 0 to 1. They come on in
+    /// reading order.
+    var shown = 1.0
+    var alignment = Alignment.bottomLeading
+
+    var animatableData: Double {
+        get { shown }
+        set { shown = newValue }
+    }
+
+    struct Plan: Equatable {
+        var boxes = 0
+        var columns = 1
+        var side: CGFloat = 0
+        var gap: CGFloat = 2
+    }
+
+    /// The smallest square that still reads as one.
+    static let smallest: CGFloat = 3
+
+    /// The largest squares that fit `boxes` of them in `size`, `gap` apart.
+    private static func fit(_ boxes: Int, in size: CGSize, gap: CGFloat) -> Plan {
+        var best = Plan(boxes: boxes, gap: gap)
+        for rows in 1...max(1, boxes) {
+            let tall = (size.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
+            if tall < smallest { break }
+            let columns = (boxes + rows - 1) / rows
+            let broad = (size.width - gap * CGFloat(columns - 1)) / CGFloat(columns)
+            // On whole and half points, so the edges stay sharp.
+            let side = (min(tall, broad) * 2).rounded(.down) / 2
+            if side > best.side { best = Plan(boxes: boxes, columns: columns, side: side, gap: gap) }
+        }
+        return best
+    }
+
+    static func plan(_ count: Int, in size: CGSize) -> Plan {
+        guard count > 0, size.width > 0, size.height > 0 else { return Plan() }
+        var days = 1
+        while true {
+            let boxes = (count + days - 1) / days
+            var plan = fit(boxes, in: size, gap: 2)
+            // Small squares sit closer, or the gaps would outweigh them.
+            if plan.side < 6 { plan = fit(boxes, in: size, gap: 1) }
+            if plan.side >= smallest || boxes == 1 { return plan }
+            days += 1
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let plan = Self.plan(count, in: geo.size)
+            let lit = Int((Double(plan.boxes) * shown).rounded())
+            VStack(alignment: .leading, spacing: plan.gap) {
+                ForEach(0..<(plan.boxes + plan.columns - 1) / plan.columns, id: \.self) { row in
+                    HStack(spacing: plan.gap) {
+                        ForEach(0..<min(plan.columns, plan.boxes - row * plan.columns), id: \.self) { column in
+                            Rectangle()
+                                .frame(width: plan.side, height: plan.side)
+                                .opacity(row * plan.columns + column < lit ? 1 : 0)
+                        }
+                    }
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: alignment)
+            .transaction(value: lit) { $0.animation = nil }
+        }
+    }
+}
+
 // MARK: Card
 
 /// One event drawn as a card. Used by the app's preview and by the widgets.
@@ -243,6 +331,7 @@ struct EventCard: View {
             switch event.style {
             case .bar: slatsBody
             case .dots: gridBody
+            case .tally: tallyBody
             case .gradient: fillBody
             case .ring: dialBody
             case .number: numeralBody
@@ -361,6 +450,16 @@ struct EventCard: View {
         VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 56)
             DotGrid(columns: wide ? 24 : 12, rows: 3, progress: drawn)
+        }
+    }
+
+    /// One square for each day still to come, as `tallyCount(at:)` counts
+    /// them.
+    private var tallyBody: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            numeralRow(size: 56)
+            DayBoxes(count: event.tallyCount(at: now), shown: reveal)
+                .frame(height: 34)
         }
     }
 

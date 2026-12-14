@@ -1,7 +1,7 @@
 import Foundation
 
 enum CardStyle: String, Codable, CaseIterable, Identifiable {
-    case bar, dots, gradient, ring, number
+    case bar, dots, tally, gradient, ring, number
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .bar: return "Slats"
         case .dots: return "Grid"
+        case .tally: return "Tally"
         case .gradient: return "Fill"
         case .ring: return "Dial"
         case .number: return "Numeral"
