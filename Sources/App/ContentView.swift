@@ -225,9 +225,10 @@ struct SidebarRow: View {
                     .font(Face.title(13))
                     .lineLimit(1)
                 HStack(spacing: 3) {
-                    if event.recurrence != nil {
+                    if let recurrence = event.recurrence {
                         Image(systemName: "repeat")
                             .font(.system(size: 8.5, weight: .bold))
+                            .help("Repeats \(recurrence.label.lowercased())")
                     }
                     Text(subtitle)
                         .font(Face.text(10.5))
@@ -236,7 +237,6 @@ struct SidebarRow: View {
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(event.recurrence.map { "\(subtitle), repeats \($0.label.lowercased())" } ?? subtitle)
-                .help(event.recurrence.map { "Repeats \($0.label.lowercased())" } ?? "")
             }
             Spacer(minLength: 6)
             if Int(h.value) == nil {
@@ -853,7 +853,7 @@ struct StyleGlyph: View {
                     .font(Face.numeral(30))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .padding(.bottom, -6)
+                    .padding(.bottom, value.hasDescender ? 0 : -6)
                     .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
             case .ring:
@@ -870,7 +870,7 @@ struct StyleGlyph: View {
                     .font(Face.numeral(40))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .padding(.bottom, -8)
+                    .padding(.bottom, value.hasDescender ? 0 : -8)
                     .padding(.horizontal, 8)
             }
         }
