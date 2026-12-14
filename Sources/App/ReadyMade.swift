@@ -2,20 +2,27 @@ import SwiftUI
 
 // Countdowns that are ready to add, so nobody has to think of one first: time
 // itself, which never runs out, the dates everyone has, and starters that
-// need only a date. Everything here is worked out from today's date and the
-// reader's region. Nothing is looked up.
+// need only a date, some of them counting up from it. Everything here is
+// worked out from today's date and the reader's region. Nothing is looked up.
 
 struct ReadyMade: Identifiable {
     enum Group: CaseIterable {
-        case time, dates, yours
+        case time, since, dates, yours
 
         var label: String {
             switch self {
             case .time: return String(localized: "Time itself")
+            case .since: return String(localized: "Counting up")
             case .dates: return String(localized: "Dates everyone has")
             case .yours: return String(localized: "Yours, with a date")
             }
         }
+
+        /// The groups as the gallery lays them out, a column to each list.
+        /// Counting up shares a column with time itself: both are about time
+        /// passing, and the two short groups together are about as tall as
+        /// each of the others.
+        static let columns: [[Group]] = [[.time, .since], [.dates], [.yours]]
     }
 
     enum When {
@@ -27,6 +34,9 @@ struct ReadyMade: Identifiable {
         case yearly(month: Int, day: Int)
         /// Only its owner knows: the form asks.
         case ask(Recurrence?)
+        /// A day behind, which only its owner knows, to count up from: the
+        /// form asks.
+        case since
     }
 
     let id: String
@@ -40,8 +50,10 @@ struct ReadyMade: Identifiable {
     /// True for a starter such as Birthday, which is not an event until it
     /// has been given its date.
     var asksForDate: Bool {
-        if case .ask = when { return true }
-        return false
+        switch when {
+        case .ask, .since: return true
+        default: return false
+        }
     }
 
     /// The event this makes on the day of `now`. `base` gives the id and the
@@ -82,6 +94,9 @@ struct ReadyMade: Identifiable {
             event.recurrence = .yearly
         case .ask(let recurrence):
             event.recurrence = recurrence
+        case .since:
+            // From today until the form is given the day it started.
+            event = event.counting(up: true, at: now)
         }
         return event
     }
@@ -125,6 +140,12 @@ struct ReadyMade: Identifiable {
             ReadyMade(
                 id: "weekend", title: String(localized: "The weekend"), symbol: "sun.max.fill",
                 colorHex: "#F5B700", style: .gradient, group: .time, when: .weekend),
+            ReadyMade(
+                id: "new-job", title: String(localized: "New job"), symbol: "briefcase.fill",
+                colorHex: "#F27B21", style: .dots, group: .since, when: .since),
+            ReadyMade(
+                id: "smoke-free", title: String(localized: "Smoke-free"), symbol: "leaf.fill",
+                colorHex: "#E3E6EA", style: .bar, group: .since, when: .since),
             newYear,
             ReadyMade(
                 id: "christmas", title: String(localized: "Christmas"), symbol: "gift.fill",
@@ -208,7 +229,7 @@ struct ReadyGallery: View {
 
     /// The width the three columns and the gaps between them come to.
     static func width(cardWidth: CGFloat) -> CGFloat {
-        let columns = CGFloat(ReadyMade.Group.allCases.count)
+        let columns = CGFloat(ReadyMade.Group.columns.count)
         return columns * cardWidth + (columns - 1) * gap
     }
 
@@ -216,24 +237,28 @@ struct ReadyGallery: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Self.gap) {
-            ForEach(ReadyMade.Group.allCases, id: \.self) { group in
+            ForEach(ReadyMade.Group.columns, id: \.self) { column in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(group.label)
-                        .font(Face.text(11))
-                        .foregroundStyle(Color.quiet)
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(ReadyMade.all.filter { $0.group == group }) { ready in
-                        let added = ready.existing(in: model.events) != nil
-                        Button {
-                            pick(ready)
-                        } label: {
-                            ReadyCard(
-                                ready: ready, now: model.now, width: cardWidth,
-                                added: added, chosen: chosen == ready.id)
+                    ForEach(column, id: \.self) { group in
+                        Text(group.label)
+                            .font(Face.text(11))
+                            .foregroundStyle(Color.quiet)
+                            .lineLimit(1)
+                            // A second group in a column stands a little apart.
+                            .padding(.top, group == column.first ? 0 : 8)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(ReadyMade.all.filter { $0.group == group }) { ready in
+                            let added = ready.existing(in: model.events) != nil
+                            Button {
+                                pick(ready)
+                            } label: {
+                                ReadyCard(
+                                    ready: ready, now: model.now, width: cardWidth,
+                                    added: added, chosen: chosen == ready.id)
+                            }
+                            .buttonStyle(Springy(scale: 0.95))
+                            .help(added ? String(localized: "Already in your list") : "")
                         }
-                        .buttonStyle(Springy(scale: 0.95))
-                        .help(added ? String(localized: "Already in your list") : "")
                     }
                 }
                 .frame(width: cardWidth, alignment: .leading)
@@ -318,8 +343,10 @@ struct ReadyCard: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
-    /// "Yearly", "Monthly", or "One-off" for a trip or a deadline.
+    /// "Yearly", "Monthly", or "One-off" for a trip or a deadline. A
+    /// count-up has no rhythm: it says which way it counts.
     private func rhythm(_ event: CountdownEvent) -> String {
+        if event.isCountUp { return String(localized: "Counts up") }
         guard let recurrence = event.recurrence else { return String(localized: "One-off") }
         return recurrence.phrase.prefix(1).uppercased() + recurrence.phrase.dropFirst()
     }
