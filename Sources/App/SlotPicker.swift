@@ -85,7 +85,7 @@ struct SlotPicker: View {
             pick(slot)
         } label: {
             HStack(spacing: 10) {
-                tile(occupant)
+                SlotTile(occupant: occupant, placeholder: "plus")
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Slot \(slot)")
                         .font(Face.title(12.5))
@@ -133,34 +133,6 @@ struct SlotPicker: View {
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 
-    /// What the slot holds, drawn the way the sidebar draws an event: its icon
-    /// on its colour. An empty slot is a dashed outline.
-    private func tile(_ occupant: CountdownEvent?) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return Group {
-            if let occupant {
-                Image(systemName: occupant.symbol)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(occupant.onSurface)
-                    .frame(width: 30, height: 30)
-                    .background(occupant.surface)
-                    .clipShape(shape)
-                    .overlay(shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
-            } else {
-                Image(systemName: "plus")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.55))
-                    .frame(width: 30, height: 30)
-                    .background(Color.primary.opacity(0.04))
-                    .clipShape(shape)
-                    .overlay(
-                        shape.strokeBorder(
-                            Color.primary.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
     private func caption(_ slot: Int, occupant: CountdownEvent?, current: Bool) -> String {
         let placed = model.placedSlots.contains(slot)
         if current { return placed ? "Showing now" : "Assigned · not yet added" }
@@ -203,6 +175,41 @@ struct SlotPicker: View {
             keyed.wrappedValue = true
         }
         return .handled
+    }
+}
+
+/// What a slot holds, drawn the way the sidebar draws an event: its icon on its
+/// colour. An empty slot is a dashed outline.
+struct SlotTile: View {
+    let occupant: CountdownEvent?
+    var side: CGFloat = 30
+    /// A symbol for the empty slot, where choosing it would fill it.
+    var placeholder: String? = nil
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: side * 4 / 15, style: .continuous)
+        Group {
+            if let occupant {
+                Image(systemName: occupant.symbol)
+                    .font(.system(size: side * 0.4, weight: .bold))
+                    .foregroundStyle(occupant.onSurface)
+                    .frame(width: side, height: side)
+                    .background(occupant.surface)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+            } else {
+                Image(systemName: placeholder ?? "plus")
+                    .font(.system(size: side / 3, weight: .semibold))
+                    .foregroundStyle(Color.primary.opacity(placeholder == nil ? 0 : 0.55))
+                    .frame(width: side, height: side)
+                    .background(Color.primary.opacity(0.04))
+                    .clipShape(shape)
+                    .overlay(
+                        shape.strokeBorder(
+                            Color.primary.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
