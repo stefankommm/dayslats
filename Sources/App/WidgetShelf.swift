@@ -25,7 +25,7 @@ struct WidgetShelf: View {
                 .accessibilityAddTraits(.isHeader)
             Text("A slot widget shows the one event you give it, once you add it to your desktop.")
                 .font(Face.text(11))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
                 .padding(.bottom, 8)
@@ -89,11 +89,11 @@ private struct ShelfRow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(offer ?? occupant?.displayTitle ?? "No event")
                         .font(occupant == nil ? Face.text(12) : Face.title(12))
-                        .foregroundStyle(occupant == nil && offer == nil ? Color.secondary : Color.primary)
+                        .foregroundStyle(occupant == nil && offer == nil ? Color.quiet : Color.primary)
                         .lineLimit(1)
                     Text("Slot \(slot) · \(status)")
                         .font(Face.text(10.5))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quiet)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
@@ -167,17 +167,40 @@ private struct ShelfRow: View {
 
 /// The green tick that says a widget on the desktop is showing an event.
 struct ShowingBadge: View {
-    /// Set where it sits on an event's tile: a ring in the window's colour
-    /// parts it from the tile's.
-    var ringed = false
-
     var body: some View {
         Image(systemName: "checkmark.circle.fill")
             .font(.system(size: 13, weight: .bold))
             .foregroundStyle(.green)
-            .background {
-                if ringed { Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(-1.5) }
-            }
             .accessibilityLabel("Showing in a widget")
+    }
+}
+
+/// An event's slot, on the corner of its tile in the sidebar. The number is
+/// which slot widget the event has. The disc is solid green once that widget
+/// is out and showing the event, as the shelf's tick is, and an outline until
+/// then, as the slot picker's is.
+struct SlotBadge: View {
+    let slot: Int
+    /// The slot's widget is out on the desktop or in Notification Centre.
+    let showing: Bool
+
+    /// Dark enough for the white number on it, which the system's green is not.
+    private static let green = Color(.sRGB, red: 0.10, green: 0.53, blue: 0.24)
+
+    var body: some View {
+        let ground = Color(nsColor: .windowBackgroundColor)
+        Text("\(slot)")
+            .font(Face.title(9))
+            .foregroundStyle(showing ? Color.white : Color.primary)
+            .frame(width: 15, height: 15)
+            .background(showing ? Self.green : ground, in: Circle())
+            // Solid, a ring in the window's colour parts it from the tile.
+            .overlay(Circle().strokeBorder(showing ? ground : Color.primary.opacity(0.75), lineWidth: showing ? 1.5 : 1))
+            .animation(Motion.quick, value: showing)
+            .help(showing
+                ? "Showing in your Slot \(slot) widget"
+                : "Has the Slot \(slot) widget, which is not placed yet")
+            // The row says it, in its one sentence.
+            .accessibilityHidden(true)
     }
 }

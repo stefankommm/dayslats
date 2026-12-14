@@ -95,7 +95,7 @@ struct MonthCalendar: View {
             ForEach(0..<7, id: \.self) { index in
                 Text(symbols[(first + index) % 7])
                     .font(Face.text(10.5))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .frame(width: Self.cell.width)
             }
         }
@@ -122,14 +122,17 @@ struct MonthCalendar: View {
         let today = calendar.startOfDay(for: Date())
         return HStack(spacing: 6) {
             // Left out where today cannot be chosen, as for a new event's end.
+            // All three move the highlight and leave the choosing to a click
+            // or Return. Today used to choose and close, in the same pill.
             if allows(today) {
-                pill("Today") { choose(today) }
-                    .help("Choose today")
+                pill("Today") { highlight(today) }
+                    .help("Go to today")
             }
             Spacer(minLength: 4)
             pill("− 1 year") { show(monthsAway: -12) }
                 .accessibilityLabel("Back one year")
-                .disabled(!canGoBack)
+                // Dimmed by the pill's own style, as the month chevron is.
+                .disabled(!canGoBackAYear)
             pill("+ 1 year") { show(monthsAway: 12) }
                 .accessibilityLabel("Forward one year")
         }
@@ -137,7 +140,10 @@ struct MonthCalendar: View {
     }
 
     private func dayButton(_ day: Date) -> some View {
-        let selected = calendar.isDate(day, inSameDayAs: cursor.wrappedValue)
+        // The date as it stands is filled. The highlight, which the arrow keys
+        // and the month buttons move, is a ring: it is not the date until chosen.
+        let selected = calendar.isDate(day, inSameDayAs: date)
+        let lit = calendar.isDate(day, inSameDayAs: cursor.wrappedValue)
         let today = calendar.isDateInToday(day)
         let allowed = allows(day)
         // Days of the months before and after fill the grid, drawn fainter.
@@ -149,22 +155,25 @@ struct MonthCalendar: View {
             Text("\(calendar.component(.day, from: day))")
                 .font(selected || today ? Face.title(12.5) : Face.text(12.5))
                 .monospacedDigit()
-                .foregroundStyle(selected ? onTint : inMonth ? Color.primary : Color.secondary)
+                .foregroundStyle(selected ? onTint : Color.primary)
                 .frame(width: Self.cell.width - 2, height: Self.cell.height)
                 .background(selected ? tint : Color.clear)
-                .ground(Rectangle(), rest: 0, lift: selected ? 0 : 0.08)
+                // The highlight is filled as a day under the pointer is.
+                .ground(Rectangle(), rest: lit && !selected ? 0.08 : 0, lift: selected ? 0 : 0.08)
                 .clipShape(shape)
-                // The chosen day's outline is the heavier one, so it still
+                // The highlight's outline is the heavier one, so it still
                 // stands out when the event's colour is close to the background.
                 .overlay(
                     shape.strokeBorder(
-                        Color.primary.opacity(selected ? 0.6 : today ? 0.3 : 0),
-                        lineWidth: selected ? 1.5 : 1))
+                        Color.primary.opacity(lit ? 0.6 : today ? 0.3 : 0),
+                        lineWidth: lit ? 1.5 : 1))
                 .frame(width: Self.cell.width)
                 .contentShape(Rectangle())
         }
         .buttonStyle(Springy(scale: 0.9, disabled: 1))
-        .opacity(allowed ? (inMonth ? 1 : 0.6) : 0.5)
+        // Days that cannot be chosen are the faintest. Days of the months
+        // either side can be, and must not look as if they could not.
+        .opacity(allowed ? (inMonth ? 1 : 0.55) : 0.22)
         .disabled(!allowed)
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + (today ? ", today" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -219,6 +228,13 @@ struct MonthCalendar: View {
     /// False once the month on show holds the earliest day that can be chosen.
     private var canGoBack: Bool {
         earliest.map { month > Self.monthStart(of: $0) } ?? true
+    }
+
+    /// False where a year back would land before the earliest day: the pill
+    /// would then go back less than it says.
+    private var canGoBackAYear: Bool {
+        guard let earliest, let back = calendar.date(byAdding: .month, value: -12, to: month) else { return true }
+        return back >= Self.monthStart(of: earliest)
     }
 
     /// Choosing the day the date is already on keeps its time of day.

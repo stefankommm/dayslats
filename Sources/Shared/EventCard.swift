@@ -80,15 +80,28 @@ extension CountdownEvent {
 
     /// Laid over the part of a surface that stands for time still to come.
     /// Light surfaces are washed out, dark ones dimmed, and the darkest, which
-    /// cannot get visibly darker, are lifted instead.
+    /// cannot get visibly darker, are lifted instead. The palest, Fog, would
+    /// wash out to white and vanish on a light ground, so it is shaded.
     var remainderTint: Color {
-        if surfaceIsLight { return Color.white.opacity(0.5) }
         let (r, g, b) = Color.rgb(colorHex)
+        if surfaceIsLight { return min(r, g, b) > 0.8 ? Color.black.opacity(0.1) : Color.white.opacity(0.5) }
         return max(r, g, b) < 0.2 ? Color.white.opacity(0.16) : Color.black.opacity(0.34)
     }
 
     /// Type and mark colour that reads on the surface.
     var onSurface: Color { surfaceIsLight ? Stock.ink : .white }
+
+    /// The event as one spoken sentence: "Rent, 18 days left, 42 percent
+    /// done, repeats monthly".
+    func spoken(at now: Date) -> String {
+        let h = headline(at: now)
+        var parts = [displayTitle, h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"]
+        if !isOver(at: now) {
+            parts.append(String(localized: "\(Int((progress(at: now) * 100).rounded())) percent done"))
+        }
+        if let recurrence { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
+        return parts.joined(separator: ", ")
+    }
 }
 
 // MARK: Card surface
@@ -211,6 +224,10 @@ struct EventCard: View {
         }
         .foregroundStyle(ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // One sentence for VoiceOver in place of the title, the number, its
+        // unit and every slat read out one by one.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(event.spoken(at: now))
     }
 
     private var header: some View {
@@ -244,7 +261,6 @@ struct EventCard: View {
                 .font(Face.title(13))
             Text("\(percentText) gone")
                 .font(Face.text(12))
-                .opacity(0.85)
                 .contentTransition(.numericText(value: progress))
         }
         .lineLimit(1)
@@ -273,7 +289,6 @@ struct EventCard: View {
             Text(headlineText.unit)
                 .font(Face.text(12))
                 .lineLimit(1)
-                .opacity(0.85)
         }
     }
 
@@ -409,7 +424,6 @@ struct EventStrip: View {
             if !h.unit.isEmpty {
                 Text(h.unit)
                     .font(Face.text(10))
-                    .opacity(0.85)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -435,5 +449,7 @@ struct EventStrip: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 7))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(event.spoken(at: now))
     }
 }

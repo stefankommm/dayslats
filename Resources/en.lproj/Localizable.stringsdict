@@ -194,5 +194,53 @@
 			<string>every %lld years</string>
 		</dict>
 	</dict>
+	<key>span.startsIn</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Starts in %lld day</string>
+			<key>other</key>
+			<string>Starts in %lld days</string>
+		</dict>
+	</dict>
+	<key>span.short</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld in total</string>
+			<key>other</key>
+			<string>%lld in total</string>
+		</dict>
+	</dict>
+	<key>list.more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>+%lld more in Dayslats</string>
+			<key>other</key>
+			<string>+%lld more in Dayslats</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
