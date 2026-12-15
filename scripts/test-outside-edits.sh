@@ -520,6 +520,30 @@ finally:
     drv4.close()
 print("  PASS")
 
+# 14. A save while an outside write has not been reported yet takes that
+# write in first rather than writing over it.
+print("Test 14: a save merges an outside write the watcher has not reported...")
+race_file = os.path.join(tmpdir, "race.json")
+id_a = str(uuid.uuid4()).upper()
+id_b = str(uuid.uuid4()).upper()
+event_a = {"id": id_a, "title": "Mine", "end": "2027-04-01"}
+atomic_write(race_file, json.dumps([event_a], indent=2))
+drv5 = Driver(race_file)
+try:
+    drv5.send("MUTE_WATCHER")
+    drv5.send("EDIT 0 Mine, renamed")
+    atomic_write(race_file, json.dumps([event_a, {"id": id_b, "title": "Theirs", "end": "2027-05-01"}], indent=2))
+    st = drv5.send("SAVE")
+    titles = {e["title"] for e in st["events"]}
+    assert titles == {"Mine, renamed", "Theirs"}, f"Outside write not merged before the save: {titles}"
+    with open(race_file, "r", encoding="utf-8") as f:
+        saved = {e["id"]: e["title"] for e in json.load(f)}
+    assert saved == {id_a: "Mine, renamed", id_b: "Theirs"}, f"Save wrote over the outside change: {saved}"
+    drv5.send("UNMUTE_WATCHER")
+finally:
+    drv5.close()
+print("  PASS")
+
 check_no_focus_stolen("after")
 print("All outside-edits tests passed.")
 PY

@@ -117,12 +117,18 @@ final class AppModel: ObservableObject {
     /// The entries of the file that could not be read, as they were in it.
     /// Every save writes them back after the events, so none is lost.
     private var skippedEntries: [Data] = []
+    /// True while the file holds an outside change that could not be read:
+    /// a save keeps a copy of it before writing over it.
+    private var diskUnreadable = false
     /// Raw file bytes for which a skipped-events banner has already been shown.
     private var lastReportedSkippedData: Data?
     /// True while applying a disk merge to `events`, so `didSet` neither records
     /// a spurious Undo step nor schedules a write-back.
     private var isApplyingExternalUpdate = false
     private var fileWatcher: FileWatcher?
+    /// For the headless tests: the watcher's reports are let go, to stand
+    /// for an outside write it has not reported yet.
+    var watcherMuted = false
     private var pendingExternalRetry: DispatchWorkItem?
     /// Count of widget timeline reloads triggered by this model (checked by tests).
     private(set) var widgetReloadCount = 0
@@ -208,7 +214,8 @@ final class AppModel: ObservableObject {
         }
         if !Snapshot.isDemo {
             let watcher = FileWatcher(url: EventStore.fileURL) { [weak self] in
-                self?.handleExternalFileChange(allowRetry: true)
+                guard let self, !self.watcherMuted else { return }
+                self.handleExternalFileChange(allowRetry: true)
             }
             watcher.start()
             fileWatcher = watcher
@@ -364,6 +371,19 @@ final class AppModel: ObservableObject {
         pendingSave?.cancel()
         pendingSave = nil
         guard unsaved, canSave else { return }
+        // A change made outside that the watcher has not reported yet is
+        // taken in first, not written over. One that cannot be read is
+        // copied aside before the save replaces it, or not replaced at all.
+        if !Snapshot.isDemo, let onDisk = try? Data(contentsOf: EventStore.fileURL),
+            onDisk != lastSeenFileData || diskUnreadable {
+            if (try? EventStore.decode(onDisk)) != nil {
+                handleExternalFileChange(allowRetry: false)
+                pendingSave?.cancel()
+                pendingSave = nil
+            } else if EventStore.keepUnreadableFile() == nil {
+                return
+            }
+        }
         switch EventStore.saveReturningData(events, keeping: skippedEntries) {
         case .failure(let error):
             // `unsaved` stays set, so the next change, leaving the app or
@@ -374,6 +394,7 @@ final class AppModel: ObservableObject {
             return
         case .success(let data):
             lastSeenFileData = data
+            diskUnreadable = false
             lastSyncedEvents = events
             fileWatcher?.refreshFileWatch()
             saveFailed = false
@@ -417,11 +438,13 @@ final class AppModel: ObservableObject {
                 return
             }
             lastSeenFileData = rawData
+            diskUnreadable = true
             if notice != .unreadableUpdate { notice = .unreadableUpdate }
             return
         }
 
         lastSeenFileData = rawData
+        diskUnreadable = false
         // The file's own: what could not be read in it is what it holds now.
         skippedEntries = result.skippedEntries
 
@@ -1440,7 +1463,7 @@ enum Snapshot {
 ///
 /// Reads line commands from stdin (`STATE`, `WAIT <ms>`, `EDIT <index> <title>`,
 /// `ADD_LOCAL <title>`, `DELETE_LOCAL <index>`, `SAVE`, `URL <url>`,
-/// `DISMISS_NOTICE`, `QUIT`) and writes one JSON line per state snapshot to stdout.
+/// `DISMISS_NOTICE`, `MUTE_WATCHER`, `UNMUTE_WATCHER`, `QUIT`) and writes one JSON line per state snapshot to stdout.
 enum HeadlessTest {
     private struct SnapshotLine: Encodable {
         struct EventInfo: Encodable {
@@ -1506,6 +1529,10 @@ enum HeadlessTest {
         } else if command == "SAVE" {
             model.saveNow()
             emit(tag: "SAVED", model: model)
+            done()
+        } else if command == "MUTE_WATCHER" || command == "UNMUTE_WATCHER" {
+            model.watcherMuted = command == "MUTE_WATCHER"
+            emit(tag: "WATCHER", model: model)
             done()
         } else if command == "DISMISS_NOTICE" {
             model.notice = nil

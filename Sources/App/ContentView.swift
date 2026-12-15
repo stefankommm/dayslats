@@ -177,7 +177,7 @@ struct NoticeBanner: View {
         case .invalidLink(let reason):
             return reason
         case .unreadableUpdate:
-            return String(localized: "Dayslats kept your current list open. Fix events.json or save a change here to replace it.")
+            return String(localized: "Dayslats kept your current list open. Mend events.json, or change something here to save over it: the file is kept beside it first.")
         }
     }
 }
