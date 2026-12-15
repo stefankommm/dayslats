@@ -172,8 +172,8 @@ struct NoticeBanner: View {
         switch notice {
         case .skippedEvents(let count):
             return count == 1
-                ? String(localized: "It was skipped so the rest of your list could load. Check events.json if you edited it outside Dayslats.")
-                : String(localized: "They were skipped so the rest of your list could load. Check events.json if you edited it outside Dayslats.")
+                ? String(localized: "The rest of your list is here, and the entry stays in events.json as it is. Mend it there to see it here.")
+                : String(localized: "The rest of your list is here, and the entries stay in events.json as they are. Mend them there to see them here.")
         case .invalidLink(let reason):
             return reason
         case .unreadableUpdate:

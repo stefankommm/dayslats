@@ -481,7 +481,8 @@ Only `title` and `end` are needed (for a count-up, `"countsUp": true` and
 `YYYY-MM-DD` or ISO-8601. The optional fields are `id`, `start`, `style`,
 `colorHex`, `symbol`, `slot`, `pinOrder`, `recurrence`, `countsUp`, `runs` and
 `period`, as AGENTS.md describes. One entry that cannot be read is left out
-and reported once in a quiet banner, and the rest of the list stays.
+and reported once in a quiet banner, the rest of the list stays, and the
+entry is kept in the file as it is.
 
 Write the file in one go, to a temporary file in the same folder renamed over
 `events.json`, so that Dayslats never reads it half written:
@@ -494,8 +495,9 @@ python3 -c 'import json,os,uuid; p=os.path.expanduser("~/Library/Application Sup
 
 If one entry in `events.json` cannot be read, after an edit by hand say,
 Dayslats leaves it out, keeps the rest of your events and says so in a quiet
-banner along the foot of the window, with **Show in Finder**. It does not
-write the file again until the entry is mended or removed, so nothing is lost.
+banner along the foot of the window, with **Show in Finder**. The entry stays
+in the file as it is, after your events, whenever Dayslats saves, so nothing
+is lost: mend it there and it shows up.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/skipped-banner-dark.png">

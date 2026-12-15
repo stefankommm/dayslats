@@ -932,8 +932,13 @@ enum AddLink {
 enum EventStore {
     struct ReadResult: Equatable {
         let events: [CountdownEvent]
-        /// Entries in the JSON array that could not be decoded and were skipped.
-        let skipped: Int
+        /// The entries in the JSON array that could not be read, each as the
+        /// JSON it was in the file. A save writes them back as they were,
+        /// after the events, so that an entry this version cannot read is
+        /// never lost: mended in the file, it is read again.
+        var skippedEntries: [Data] = []
+        /// How many entries could not be read.
+        var skipped: Int { skippedEntries.count }
         /// True when one or more valid events lacked an `id` (or shared a
         /// duplicate `id`) and were assigned a new UUID.
         let filledMissingIDs: Bool
@@ -1018,14 +1023,17 @@ enum EventStore {
             return date
         }
         let items = try decoder.decode([LossyDecodedEvent].self, from: data)
+        // The array's elements as they are in the file, to keep the ones
+        // that cannot be read. Read as valid JSON above, so this splits it.
+        let raw = arrayElements(data).flatMap { $0.count == items.count ? $0 : nil }
         var events: [CountdownEvent] = []
-        var skipped = 0
+        var skippedEntries: [Data] = []
         var filledMissingIDs = false
         var seenIDs = Set<UUID>()
-        for item in items {
+        for (index, item) in items.enumerated() {
             switch item {
             case .skipped:
-                skipped += 1
+                skippedEntries.append(raw?[index] ?? element(at: index, of: data) ?? Data("null".utf8))
             case .valid(let decoded):
                 var event = decoded.event
                 if !decoded.hadID {
@@ -1039,7 +1047,71 @@ enum EventStore {
                 events.append(event)
             }
         }
-        return ReadResult(events: events, skipped: skipped, filledMissingIDs: filledMissingIDs)
+        return ReadResult(events: events, skippedEntries: skippedEntries, filledMissingIDs: filledMissingIDs)
+    }
+
+    /// The elements of the JSON array in `data`, each as its own bytes,
+    /// spaces around it left out. Nil when `data` is not an array. Expects
+    /// valid JSON: it only follows strings, so that a bracket or a comma in
+    /// one is not taken for the array's.
+    static func arrayElements(_ data: Data) -> [Data]? {
+        let bytes = [UInt8](data)
+        func isSpace(_ byte: UInt8) -> Bool { byte == 0x20 || byte == 0x0A || byte == 0x0D || byte == 0x09 }
+        var index = 0
+        // A byte-order mark, as some editors write.
+        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { index = 3 }
+        while index < bytes.count, isSpace(bytes[index]) { index += 1 }
+        guard index < bytes.count, bytes[index] == UInt8(ascii: "[") else { return nil }
+        index += 1
+        var elements: [Data] = []
+        var depth = 0, inString = false, escaped = false
+        var start: Int?
+        func close(_ end: Int) {
+            guard let first = start else { return }
+            var last = end
+            while last > first, isSpace(bytes[last - 1]) { last -= 1 }
+            elements.append(Data(bytes[first..<last]))
+            start = nil
+        }
+        while index < bytes.count {
+            let byte = bytes[index]
+            if inString {
+                if escaped { escaped = false }
+                else if byte == UInt8(ascii: "\\") { escaped = true }
+                else if byte == UInt8(ascii: "\"") { inString = false }
+            } else {
+                switch byte {
+                case UInt8(ascii: "\""):
+                    inString = true
+                    if start == nil { start = index }
+                case UInt8(ascii: "{"), UInt8(ascii: "["):
+                    if start == nil { start = index }
+                    depth += 1
+                case UInt8(ascii: "}"), UInt8(ascii: "]"):
+                    if depth == 0 {
+                        close(index)
+                        return elements
+                    }
+                    depth -= 1
+                case UInt8(ascii: ","):
+                    if depth == 0 { close(index) }
+                default:
+                    if start == nil, !isSpace(byte) { start = index }
+                }
+            }
+            index += 1
+        }
+        return nil
+    }
+
+    /// One element of the JSON array in `data` written out again, for when
+    /// the array could not be split as it is.
+    private static func element(at index: Int, of data: Data) -> Data? {
+        guard let array = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [Any],
+            array.indices.contains(index)
+        else { return nil }
+        return try? JSONSerialization.data(
+            withJSONObject: array[index], options: [.fragmentsAllowed, .sortedKeys, .prettyPrinted])
     }
 
     /// Merges an outside edit (`disk`) with the app's in-memory list (`local`),
@@ -1150,19 +1222,36 @@ enum EventStore {
 
     /// Writes the events. Returns what went wrong, or nil when they are saved.
     @discardableResult
-    static func save(_ events: [CountdownEvent]) -> Error? {
-        if case .failure(let error) = saveReturningData(events) { return error }
+    static func save(_ events: [CountdownEvent], keeping skipped: [Data] = []) -> Error? {
+        if case .failure(let error) = saveReturningData(events, keeping: skipped) { return error }
         return nil
     }
 
-    /// Writes the events and returns the exact bytes written so the file watcher
-    /// can recognise the app's own save and avoid a reload loop.
-    static func saveReturningData(_ events: [CountdownEvent]) -> Result<Data, Error> {
+    /// The file's contents for `events`, followed by the entries that could
+    /// not be read (`skipped`), each as it was.
+    static func encode(_ events: [CountdownEvent], keeping skipped: [Data] = []) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard !skipped.isEmpty else { return try encoder.encode(events) }
+        // Laid out as the encoder lays out an array: each element on lines
+        // of its own, two spaces in. A string in JSON holds no line break,
+        // so indenting by lines changes no value.
+        let written = try events.map { event -> Data in
+            let text = String(decoding: try encoder.encode(event), as: UTF8.self)
+            return Data(text.split(separator: "\n", omittingEmptySubsequences: false)
+                .map { "  " + $0 }.joined(separator: "\n").utf8)
+        }
+        let kept = skipped.map { Data("  ".utf8) + $0 }
+        return Data("[\n".utf8) + (written + kept).joined(separator: Data(",\n".utf8)) + Data("\n]".utf8)
+    }
+
+    /// Writes the events, and after them the entries that could not be read,
+    /// and returns the exact bytes written so the file watcher can recognise
+    /// the app's own save and avoid a reload loop.
+    static func saveReturningData(_ events: [CountdownEvent], keeping skipped: [Data] = []) -> Result<Data, Error> {
         do {
-            let data = try encoder.encode(events)
+            let data = try encode(events, keeping: skipped)
             // The write says so if the folder could not be made.
             try? FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -114,6 +114,9 @@ final class AppModel: ObservableObject {
     /// Raw file bytes last read from or written to disk, so the watcher ignores
     /// our own saves and duplicate notifications.
     private var lastSeenFileData: Data?
+    /// The entries of the file that could not be read, as they were in it.
+    /// Every save writes them back after the events, so none is lost.
+    private var skippedEntries: [Data] = []
     /// Raw file bytes for which a skipped-events banner has already been shown.
     private var lastReportedSkippedData: Data?
     /// True while applying a disk merge to `events`, so `didSet` neither records
@@ -146,12 +149,15 @@ final class AppModel: ObservableObject {
                     loaded = result.events
                     lastSyncedEvents = result.events
                     lastSeenFileData = data
+                    skippedEntries = result.skippedEntries
                     if result.skipped > 0 {
                         initialNotice = .skippedEvents(count: result.skipped)
                         lastReportedSkippedData = data
                     }
-                    // Write back only to fill missing IDs (and never drop skipped entries on read).
-                    if result.filledMissingIDs && result.skipped == 0 {
+                    // Written back only to keep the ids given to events that
+                    // had none, or the next read gives them others. Entries
+                    // that could not be read go back as they were.
+                    if result.filledMissingIDs {
                         unsaved = true
                     }
                 } else {
@@ -358,7 +364,7 @@ final class AppModel: ObservableObject {
         pendingSave?.cancel()
         pendingSave = nil
         guard unsaved, canSave else { return }
-        switch EventStore.saveReturningData(events) {
+        switch EventStore.saveReturningData(events, keeping: skippedEntries) {
         case .failure(let error):
             // `unsaved` stays set, so the next change, leaving the app or
             // quitting it tries again. Said once, not after every try.
@@ -416,6 +422,8 @@ final class AppModel: ObservableObject {
         }
 
         lastSeenFileData = rawData
+        // The file's own: what could not be read in it is what it holds now.
+        skippedEntries = result.skippedEntries
 
         if notSaving == .fileKept {
             canSave = true
@@ -460,7 +468,7 @@ final class AppModel: ObservableObject {
             // Pending debounced save will persist the merged list. Reload widgets
             // now so the outside change already on disk shows up right away.
             reloadWidgets()
-        } else if result.filledMissingIDs && result.skipped == 0 {
+        } else if result.filledMissingIDs {
             unsaved = true
             saveNow()
         } else {
@@ -493,6 +501,7 @@ final class AppModel: ObservableObject {
         if let (result, data) = try? EventStore.readDetailed() {
             let stored = result.events
             lastSeenFileData = data
+            skippedEntries = result.skippedEntries
             lastSyncedEvents = stored
             if result.skipped > 0 {
                 lastReportedSkippedData = data
@@ -515,7 +524,7 @@ final class AppModel: ObservableObject {
             unsaved = false
             canSave = true
             notSaving = nil
-            if result.filledMissingIDs && result.skipped == 0 {
+            if result.filledMissingIDs {
                 unsaved = true
                 saveNow()
             } else {

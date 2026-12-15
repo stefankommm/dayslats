@@ -108,7 +108,7 @@ assert res.returncode != 0, "Expected non-zero exit when DAYSLATS_EVENTS_FILE is
 print("  PASS")
 
 # 2. Forgiving read on launch: minimal event + v1.2.0 event + malformed event.
-print("Test 2: forgiving read, defaults, skipped banner once, no rewrite while skipped...")
+print("Test 2: forgiving read, defaults, skipped banner once, skipped entry kept as it was...")
 v12_id = str(uuid.uuid4()).upper()
 initial_payload = json.dumps([
     {"title": "Flight to Tokyo", "end": "2026-12-23"},
@@ -137,9 +137,17 @@ try:
     assert flight["colorHex"] == "#2346E8"
     uuid.UUID(flight["id"])  # valid UUID generated
     assert st.get("notice") == "skipped:1", f"Expected skipped:1 notice, got {st.get('notice')}"
-    # File must NOT have been rewritten while skipped entry exists
+    # The id given to the event that had none is written back, and the
+    # entry that could not be read stays in the file exactly as it was.
+    broken_raw = '{\n    "title": "Broken entry",\n    "end": "not-a-date"\n  }'
+    assert broken_raw in initial_payload
     with open(events_file, "r", encoding="utf-8") as f:
-        assert f.read() == initial_payload, "File with skipped entry was unexpectedly rewritten on read"
+        text = f.read()
+    on_disk = json.loads(text)
+    assert len(on_disk) == 3, f"Expected 2 events and the skipped entry on disk, got {on_disk}"
+    assert broken_raw in text, f"Skipped entry not kept verbatim: {text}"
+    assert on_disk[-1] == {"title": "Broken entry", "end": "not-a-date"}
+    assert next(e for e in on_disk if e.get("title") == "Flight to Tokyo")["id"] == flight["id"], "Filled id not written back"
     # Dismiss notice -> must stay dismissed when file does not change
     st = drv.send("DISMISS_NOTICE")
     assert st.get("notice") is None
@@ -470,6 +478,46 @@ try:
     assert any(e.get("pinOrder") == 2 for e in saved.values()), "Pin from link not written back"
 finally:
     drv3.close()
+print("  PASS")
+
+# 13. An entry that cannot be read survives every save: an edit, a link,
+# and a second launch, and the ids given meanwhile stay the same, so no
+# event comes back twice.
+print("Test 13: a skipped entry survives edits, links and relaunch...")
+kept_file = os.path.join(tmpdir, "kept.json")
+bad_entry = {"title": "Half typed", "end": "2027-02-3"}
+atomic_write(kept_file, json.dumps([
+    {"title": "No id yet", "end": "2027-03-01"},
+    bad_entry,
+], indent=2))
+bad_raw = json.dumps([bad_entry], indent=2)[4:-2]
+drv4 = Driver(kept_file)
+try:
+    st = drv4.ready
+    assert len(st["events"]) == 1 and st.get("notice") == "skipped:1", f"Unexpected start: {st}"
+    first_id = st["events"][0]["id"]
+    drv4.send("EDIT 0 Renamed")
+    drv4.send("SAVE")
+    with open(kept_file, "r", encoding="utf-8") as f:
+        text = f.read()
+    assert bad_raw in text, f"Skipped entry lost on save after an edit: {text}"
+    st = drv4.send("URL dayslats://add?title=Linked&date=2099-01-01")
+    assert len(st["events"]) == 2, f"Link did not add: {st['events']}"
+    with open(kept_file, "r", encoding="utf-8") as f:
+        text = f.read()
+    saved = json.loads(text)
+    assert bad_raw in text and saved[-1] == bad_entry, f"Skipped entry lost on add link: {text}"
+    assert {e.get("title") for e in saved[:-1]} == {"Renamed", "Linked"}, f"Events not saved: {saved}"
+finally:
+    drv4.close()
+drv4 = Driver(kept_file)
+try:
+    st = drv4.ready
+    assert len(st["events"]) == 2, f"Events doubled or lost on relaunch: {st['events']}"
+    assert next(e for e in st["events"] if e["title"] == "Renamed")["id"] == first_id, "Id changed between launches"
+    assert st.get("notice") == "skipped:1", f"Skipped entry not found again: {st.get('notice')}"
+finally:
+    drv4.close()
 print("  PASS")
 
 check_no_focus_stolen("after")

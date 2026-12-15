@@ -53,7 +53,7 @@
   also when another program replaces the file, and takes in what changed.
   Changes made in the window and not yet saved are kept. An entry it cannot
   read is left out and reported in a quiet banner, and the rest of the list
-  loads; the file is not written again until the entry is mended.
+  loads; the entry stays in the file as it is, through every save.
 - **Adding by link.** `dayslats://add?title=…&date=…` adds a countdown from a
   script, a shortcut or a coding agent, open or closed, without taking the
   keyboard. `since=` adds a count-up, `period=month` a countdown that follows
