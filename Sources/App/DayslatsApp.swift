@@ -384,9 +384,12 @@ final class AppModel: ObservableObject {
                 // Neither read nor copied aside, so not written over. The
                 // window says that changes are not being saved, and Retry
                 // tries again; quitting is not left to lose them unsaid.
+                // The strip says so for as long as it lasts; the launch alert
+                // ("the list starts empty") would not be true here, and the
+                // banner offering to save over the file no longer is.
                 canSave = false
                 notSaving = .fileKept
-                if problem == nil { problem = .unreadable(copy: nil) }
+                if case .unreadableUpdate = notice { notice = nil }
                 return
             }
         }

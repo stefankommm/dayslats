@@ -1257,8 +1257,6 @@ enum EventStore {
         return nil
     }
 
-    /// The file's contents for `events`, followed by the entries that could
-    /// not be read (`skipped`), each as it was.
     /// The unread entries to write back beside the events. One that has the
     /// id of an event in the list, edited in the window while it was broken
     /// outside, is that event: the window's copy is written, and the broken
@@ -1273,6 +1271,8 @@ enum EventStore {
         }
     }
 
+    /// The file's contents for `events`, followed by the entries that could
+    /// not be read (`skipped`), each as it was.
     static func encode(_ events: [CountdownEvent], keeping skipped: [Data] = []) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
