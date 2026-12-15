@@ -311,7 +311,12 @@ struct DayBoxes: View, Animatable {
 
     static func plan(_ count: Int, in size: CGSize) -> Plan {
         guard count > 0, size.width > 0, size.height > 0 else { return Plan() }
-        var days = 1
+        // How many of the smallest squares fit, a point apart as small ones
+        // sit: as many days as that to a square is what is needed, worked
+        // out at once rather than tried one day at a time.
+        func across(_ length: CGFloat) -> Int { max(0, Int(((length + 1) / (smallest + 1)) + 1e-9)) }
+        let room = across(size.width) * across(size.height)
+        var days = room > 0 ? max(1, (count + room - 1) / room) : count
         while true {
             let boxes = (count + days - 1) / days
             var plan = fit(boxes, in: size, gap: 2)
@@ -342,18 +347,33 @@ struct DayBoxes: View, Animatable {
 
     private func squares(_ plan: Plan) -> some View {
         let lit = Int((Double(plan.boxes) * shown).rounded())
-        return VStack(alignment: .leading, spacing: plan.gap) {
-            ForEach(0..<(plan.boxes + plan.columns - 1) / plan.columns, id: \.self) { row in
-                HStack(spacing: plan.gap) {
-                    ForEach(0..<min(plan.columns, plan.boxes - row * plan.columns), id: \.self) { column in
-                        Rectangle()
-                            .frame(width: plan.side, height: plan.side)
-                            .opacity(row * plan.columns + column < lit ? 1 : 0)
-                    }
-                }
+        let columns = min(plan.columns, plan.boxes)
+        let rows = plan.columns > 0 ? (plan.boxes + plan.columns - 1) / plan.columns : 0
+        // One shape for all the squares, not a view for each: hundreds of
+        // days would otherwise be hundreds of views to lay out.
+        return Squares(plan: plan, lit: lit)
+            .frame(
+                width: max(0, CGFloat(columns) * (plan.side + plan.gap) - plan.gap),
+                height: max(0, CGFloat(rows) * (plan.side + plan.gap) - plan.gap))
+            .transaction(value: lit) { $0.animation = nil }
+    }
+
+    /// The first `lit` squares of the plan, in reading order.
+    private struct Squares: Shape {
+        let plan: Plan
+        let lit: Int
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            let step = plan.side + plan.gap
+            for index in 0..<max(0, min(lit, plan.boxes)) {
+                path.addRect(CGRect(
+                    x: rect.minX + CGFloat(index % plan.columns) * step,
+                    y: rect.minY + CGFloat(index / plan.columns) * step,
+                    width: plan.side, height: plan.side))
             }
+            return path
         }
-        .transaction(value: lit) { $0.animation = nil }
     }
 
     /// "Next: 200 days", and where a square is more than a day, "■ = 2 days".
