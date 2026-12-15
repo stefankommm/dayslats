@@ -1042,7 +1042,7 @@ struct EventCommands: Commands {
 
 /// Development aid: `Dayslats --snapshot out.png [--dark]` opens the window
 /// with demo events, writes a picture of it and quits. `Dayslats --demo` opens
-/// the same demo events and stays open. Use `--look` to expand Look. Add `--select=N` to select the Nth
+/// the same demo events and stays open. Add `--select=N` to select the Nth
 /// event, `--new` to show the New Event sheet, `--calendar` to open the end
 /// date's calendar, `--slots` to open the slot picker, `--taken=N` to fill the
 /// first N slots, `--unpinned` to leave the Wall to fill itself, `--placed` to
@@ -1065,6 +1065,7 @@ struct EventCommands: Commands {
 /// events in that file instead of the demo ones, and
 /// `--open-url=dayslats://add?…` opens a link as the app starts. `--folded`
 /// folds the Finished group away and `--clear` asks whether to clear it.
+/// `--look` opens Look, and `--height=N` makes the window N points tall.
 /// `--contrast` outlines the controls as Increase Contrast does. `--settings`
 /// pictures the Settings window and `--about` the About panel instead of the
 /// main window. A popover is a window of its own: add `--screen` to take the
@@ -1091,6 +1092,7 @@ enum Snapshot {
             .flatMap { URL(string: String($0.dropFirst(11))) }
     }()
 
+    /// `--look` opens Look, to picture the style, colour and icon.
     static let opensLook = isDemo && CommandLine.arguments.contains("--look")
 
     /// `--calendar` opens the end date's calendar, to picture it.
@@ -1181,6 +1183,14 @@ enum Snapshot {
         if opensAbout { return visible.first { $0 is NSPanel } }
         return visible.first { $0.frame.width > 400 }
     }
+
+    /// `--height=N` makes the window N points tall, to picture a long pane
+    /// such as Look whole.
+    static let windowHeight: CGFloat? = {
+        guard isDemo || usesEventsFile else { return nil }
+        return CommandLine.arguments.first { $0.hasPrefix("--height=") }
+            .flatMap { Double($0.dropFirst(9)) }.map { CGFloat($0) }
+    }()
 
     /// `--slots` opens the slot picker, to picture it.
     static let opensSlots = isDemo && CommandLine.arguments.contains("--slots")
@@ -1395,6 +1405,15 @@ enum Snapshot {
             DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
         } else {
             hideWindows()
+        }
+        if let height = windowHeight {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                guard let window = subject else { return }
+                var frame = window.frame
+                frame.origin.y -= height - frame.height
+                frame.size.height = height
+                window.setFrame(frame, display: true)
+            }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             if CommandLine.arguments.contains("--screen") { exit(photograph(to: path) ? 0 : 1) }
