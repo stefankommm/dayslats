@@ -381,6 +381,12 @@ final class AppModel: ObservableObject {
                 pendingSave?.cancel()
                 pendingSave = nil
             } else if EventStore.keepUnreadableFile() == nil {
+                // Neither read nor copied aside, so not written over. The
+                // window says that changes are not being saved, and Retry
+                // tries again; quitting is not left to lose them unsaid.
+                canSave = false
+                notSaving = .fileKept
+                if problem == nil { problem = .unreadable(copy: nil) }
                 return
             }
         }
@@ -395,6 +401,17 @@ final class AppModel: ObservableObject {
         case .success(let data):
             lastSeenFileData = data
             diskUnreadable = false
+            // What the save left out, as the copy of an event in the list.
+            let kept = EventStore.kept(skippedEntries, besides: events)
+            if kept.count != skippedEntries.count {
+                skippedEntries = kept
+                if case .skippedEvents = notice { notice = kept.isEmpty ? nil : .skippedEvents(count: kept.count) }
+            }
+            // The file is whole again: the word that it was not goes, or
+            // makes way for the entries still kept unread in it.
+            if case .unreadableUpdate = notice {
+                notice = skippedEntries.isEmpty ? nil : .skippedEvents(count: skippedEntries.count)
+            }
             lastSyncedEvents = events
             fileWatcher?.refreshFileWatch()
             saveFailed = false
@@ -527,6 +544,7 @@ final class AppModel: ObservableObject {
         if let (result, data) = try? EventStore.readDetailed() {
             let stored = result.events
             lastSeenFileData = data
+            diskUnreadable = false
             skippedEntries = result.skippedEntries
             lastSyncedEvents = stored
             if result.skipped > 0 {
@@ -1498,6 +1516,7 @@ enum HeadlessTest {
         let events: [EventInfo]
         let selection: String?
         let notice: String?
+        let notSaving: String?
         let unsaved: Bool
         let widgetReloads: Int
     }
@@ -1627,6 +1646,7 @@ enum HeadlessTest {
             },
             selection: model.selection?.uuidString,
             notice: noticeText,
+            notSaving: model.notSaving.map { $0 == .fileKept ? "fileKept" : "failed" },
             unsaved: model.hasUnsavedChanges,
             widgetReloads: model.widgetReloadCount
         )

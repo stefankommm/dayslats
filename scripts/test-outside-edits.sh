@@ -575,6 +575,62 @@ finally:
     drv6.close()
 print("  PASS")
 
+# 16. An event edited in the window while an outside write broke its entry
+# is written once: the window's copy, not also the broken one kept beside
+# it under the same id. A save over a file that could not be read takes
+# down the banner that said so.
+print("Test 16: one entry per id, and no stale banner after a save...")
+dup_file = os.path.join(tmpdir, "dup.json")
+id_d = str(uuid.uuid4()).upper()
+atomic_write(dup_file, json.dumps([{"id": id_d, "title": "Mine", "end": "2099-04-01"}], indent=2))
+drv7 = Driver(dup_file)
+try:
+    drv7.send("MUTE_WATCHER")
+    drv7.send("EDIT 0 Mine, edited")
+    atomic_write(dup_file, json.dumps([{"id": id_d, "title": "Mine", "end": "2099-04-0"}], indent=2))
+    st = drv7.send("SAVE")
+    with open(dup_file, "r", encoding="utf-8") as f:
+        saved = json.load(f)
+    assert [(e.get("id"), e.get("title")) for e in saved] == [(id_d, "Mine, edited")], f"Id written twice or edit lost: {saved}"
+    assert st.get("notice") is None, f"Banner for an entry no longer kept: {st.get('notice')}"
+    drv7.send("UNMUTE_WATCHER")
+    atomic_write(dup_file, '[{"title": "Half')
+    st = drv7.send("WAIT 1000")
+    assert st.get("notice") == "unreadableUpdate", f"Broken file not reported: {st.get('notice')}"
+    drv7.send("EDIT 0 Saved over")
+    st = drv7.send("SAVE")
+    assert st.get("notice") is None and not st["unsaved"], f"Banner stayed after the save: {st}"
+    with open(dup_file, "r", encoding="utf-8") as f:
+        assert [e["title"] for e in json.load(f)] == ["Saved over"], "Save over the broken file failed"
+    assert any(n.startswith("events-unreadable-") for n in os.listdir(tmpdir)), "Broken file not kept beside it"
+finally:
+    drv7.close()
+print("  PASS")
+
+# 17. A broken file that cannot be copied aside, in a folder that takes no
+# new file, is not saved over, and the window says changes are not saved.
+print("Test 17: no silent stop when the broken file cannot be kept...")
+ro_dir = os.path.join(tmpdir, "readonly")
+os.makedirs(ro_dir)
+ro_file = os.path.join(ro_dir, "events.json")
+atomic_write(ro_file, json.dumps([{"title": "Stuck", "end": "2099-04-01"}], indent=2))
+drv8 = Driver(ro_file)
+try:
+    drv8.send("SAVE")
+    atomic_write(ro_file, '[{"title": "Half')
+    st = drv8.send("WAIT 1000")
+    assert st.get("notice") == "unreadableUpdate", f"Broken file not reported: {st.get('notice')}"
+    os.chmod(ro_dir, 0o555)
+    drv8.send("EDIT 0 Not lost")
+    st = drv8.send("SAVE")
+    assert st.get("notSaving") == "fileKept" and st["unsaved"], f"Save stopped without a word: {st}"
+    with open(ro_file, "r", encoding="utf-8") as f:
+        assert f.read() == '[{"title": "Half', "Broken file written over"
+finally:
+    os.chmod(ro_dir, 0o755)
+    drv8.close()
+print("  PASS")
+
 check_no_focus_stolen("after")
 print("All outside-edits tests passed.")
 PY

@@ -1259,10 +1259,25 @@ enum EventStore {
 
     /// The file's contents for `events`, followed by the entries that could
     /// not be read (`skipped`), each as it was.
+    /// The unread entries to write back beside the events. One that has the
+    /// id of an event in the list, edited in the window while it was broken
+    /// outside, is that event: the window's copy is written, and the broken
+    /// one goes, or two entries would share one id.
+    static func kept(_ skipped: [Data], besides events: [CountdownEvent]) -> [Data] {
+        let ids = Set(events.map(\.id))
+        return skipped.filter { entry in
+            guard let object = try? JSONSerialization.jsonObject(with: entry) as? [String: Any],
+                let raw = object["id"] as? String, let id = UUID(uuidString: raw)
+            else { return true }
+            return !ids.contains(id)
+        }
+    }
+
     static func encode(_ events: [CountdownEvent], keeping skipped: [Data] = []) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let skipped = kept(skipped, besides: events)
         guard !skipped.isEmpty else { return try encoder.encode(events) }
         // Laid out as the encoder lays out an array: each element on lines
         // of its own, two spaces in. A string in JSON holds no line break,
