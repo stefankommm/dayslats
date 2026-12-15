@@ -17,7 +17,9 @@ struct StartOverSheet: View {
                     .font(Face.title(17))
                     .lineLimit(2)
                 Group {
-                    if event.runs?.count == CountdownEvent.runLimit {
+                    if days == 0 {
+                        Text("It began on this day: there is no run to save yet.")
+                    } else if event.runs?.count == CountdownEvent.runLimit {
                         Text(digits: String(localized: "Save \(Counted.days(days)), drop the oldest run and start again."), size: 12)
                     } else {
                         Text(digits: String(localized: "Save this run of \(Counted.days(days)) and count from the new date."), size: 12)
@@ -43,6 +45,7 @@ struct StartOverSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Start Over") { model.startOver(event, on: date.wrappedValue) }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(days == 0)
             }
             .controlSize(.large)
         }

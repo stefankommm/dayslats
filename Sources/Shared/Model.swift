@@ -497,7 +497,9 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     mutating func startOver(on date: Date, at now: Date) {
         let cal = Calendar.current
         let day = cal.startOfDay(for: date)
-        guard isCountUp, day >= cal.startOfDay(for: start), day <= now else { return }
+        // On the day it began there is no run to save: a run of 0 days
+        // would only crowd the history and pull down the average.
+        guard isCountUp, day > cal.startOfDay(for: start), day <= now else { return }
         let run = PastRun(start: start, end: day, days: climb(at: day).days)
         runs = Array(((runs ?? []) + [run]).suffix(Self.runLimit))
         start = day
