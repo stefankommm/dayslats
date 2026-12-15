@@ -811,6 +811,15 @@ struct Studio: View {
     /// True once the end day is over, for an event that does not repeat.
     private var finished: Bool { event.isFinished(at: model.now) }
 
+    /// What VoiceOver reads for the Look row: "Look, Fill style, Spruce,
+    /// medium size". A colour of one's own is read as a custom colour.
+    private func lookSpoken(finished: Bool) -> String {
+        let colour = Stock.all.first { $0.hex == event.colorHex.uppercased() }?.name ?? "Custom colour"
+        var parts = ["Look", "\(event.style.label) style", colour]
+        if !finished { parts.append(medium.wrappedValue ? "medium size" : "small size") }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -854,17 +863,22 @@ struct Studio: View {
                                 Image(systemName: lookExpanded.wrappedValue ? "chevron.down" : "chevron.forward")
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(Color.quiet)
+                                    .accessibilityHidden(true)
                                 Text("Look").font(Face.title(13))
                                 Spacer()
-                                Image(systemName: event.symbol)
+                                Image(systemName: event.symbol).accessibilityHidden(true)
                                 Text(event.style.label)
                                 if !finished { Text(medium.wrappedValue ? "· Medium" : "· Small") }
                                 Circle().fill(event.surface).frame(width: 14, height: 14).hairline(Circle())
+                                    .accessibilityHidden(true)
                             }
                             .font(Face.text(12))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // One label for the row instead of the chevron, the
+                        // symbol's name and the swatch read one by one.
+                        .accessibilityLabel(lookSpoken(finished: finished))
                         .accessibilityValue(lookExpanded.wrappedValue ? "Expanded" : "Collapsed")
                         if lookExpanded.wrappedValue {
                             VStack(alignment: .leading, spacing: 16) {

@@ -21,7 +21,8 @@ struct HomeYearBand: View {
             HStack {
                 Text(year.yearLabel)
                 Spacer()
-                Text(digits: Counted.days(year.daysLeft) + " left", size: 12)
+                Text(digits: "\(year.daysLeft) " + Counted.text(
+                    "headline.daysLeft", year.daysLeft, one: "day left", other: "days left"), size: 12)
                     .font(Face.title(12))
             }
             .font(Face.numeral(17))
@@ -32,7 +33,19 @@ struct HomeYearBand: View {
                 .environment(\.layoutDirection, .leftToRight)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Day \(year.todayIndex + 1) of \(year.totalDays), \(marked) days with events")
+        .accessibilityLabel(spoken(year, marked: marked))
+    }
+
+    /// "2027, day 41 of 365, 324 days left, 12 days with events", each
+    /// count in its own plural.
+    private func spoken(_ year: YearCalendar, marked: Int) -> String {
+        [
+            year.yearLabel,
+            "day \(year.todayIndex + 1) of \(year.totalDays)",
+            "\(year.daysLeft) " + Counted.text(
+                "headline.daysLeft", year.daysLeft, one: "day left", other: "days left"),
+            Counted.text("year.eventDays", marked, one: "%lld day with events", other: "%lld days with events"),
+        ].joined(separator: ", ")
     }
 
     private func draw(_ year: YearCalendar, in context: inout GraphicsContext, size: CGSize) {
