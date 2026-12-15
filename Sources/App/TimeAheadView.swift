@@ -167,7 +167,7 @@ private struct CountUpChip: View {
                         .font(Face.title(12.5))
                         .lineLimit(1)
                     Text(climb.reached.map { String(localized: "\($0.label) today") }
-                        ?? String(localized: "Next: \(climb.next.label) on \(CountdownEvent.shortDay(climb.next.date, at: now))"))
+                        ?? String(localized: "Next: \(climb.next.label) on \(CountdownEvent.shortDay(climb.next.date, at: now, weekday: false))"))
                         .font(Face.text(10.5))
                         .foregroundStyle(Color.quiet)
                         .lineLimit(1)

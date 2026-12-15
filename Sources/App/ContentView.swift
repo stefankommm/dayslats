@@ -49,6 +49,7 @@ struct ContentView: View {
             model.use(undoManager)
             model.windowAppeared()
             if Snapshot.opensSettings { openSettings() }
+            if Snapshot.asksToClear { model.requestClearFinished() }
             if Snapshot.opensAbout { About.show() }
         }
         .onChange(of: undoManager) { _, manager in model.use(manager) }
@@ -89,6 +90,16 @@ struct ContentView: View {
             }
         } message: {
             Text("This removes it from Dayslats and from any widget showing it. Edit > Undo brings it back.")
+        }
+        .confirmationDialog(
+            Counted.text(
+                "clear.title", model.pendingClearCount,
+                one: "Clear %lld finished countdown?", other: "Clear %lld finished countdowns?"),
+            isPresented: $model.pendingClear
+        ) {
+            Button("Clear Finished", role: .destructive) { model.clearFinished() }
+        } message: {
+            Text("This deletes every countdown in Finished, and takes them off any widget. Edit > Undo brings them back.")
         }
         // Last, so the sheet and the popovers hear of it too.
         .environment(\.strongEdges, contrast == .increased || Snapshot.contrast)
@@ -377,14 +388,16 @@ struct Sidebar: View {
                         rows(counting)
                     }
                     if !finished.isEmpty {
-                        heading("Finished", first: upcoming.isEmpty && counting.isEmpty)
-                        rows(finished)
+                        FinishedHeader(count: finished.count)
+                            .padding(.top, upcoming.isEmpty && counting.isEmpty ? 0 : 12)
+                        if !model.finishedCollapsed { rows(finished) }
                     }
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
                 // A new end date slides the row to its new place.
                 .animation(Motion.settle, value: [upcoming.map(\.id), counting.map(\.id), finished.map(\.id)])
+                .animation(Motion.settle, value: model.finishedCollapsed)
             }
             // Arrow keys can move the selection past the visible rows.
             .onChange(of: model.selection) { _, id in
@@ -497,6 +510,72 @@ struct Sidebar: View {
         return model.placedSlots.contains(slot)
             ? String(localized: "\(text), showing in the Slot \(slot) widget")
             : String(localized: "\(text), assigned to the Slot \(slot) widget, which is not placed yet")
+    }
+}
+
+/// The heading of the Finished group: it folds the group away, says how many
+/// are in it, and has Clear Finished… for all of them at once.
+struct FinishedHeader: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.layoutDirection) private var direction
+    let count: Int
+
+    var body: some View {
+        let open = !model.finishedCollapsed
+        HStack(spacing: 2) {
+            Button {
+                withAnimation(Motion.settle) {
+                    model.finishedCollapsed = open
+                    // A selected row is not left out of sight, where the
+                    // arrow keys could not reach it.
+                    if open, let event = model.selectedEvent, event.resolved(at: model.now).isFinished(at: model.now) {
+                        model.selection = model.sortedEvents.first { !$0.isFinished(at: model.now) }?.id
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 8, weight: .bold))
+                        // As on the Widgets shelf: points the way the
+                        // language reads, then turns down.
+                        .rotationEffect(.degrees(open ? (direction == .rightToLeft ? -90 : 90) : 0))
+                        .frame(width: 9)
+                        .accessibilityHidden(true)
+                    Text("Finished")
+                        .font(Face.text(11))
+                    Text(count.formatted())
+                        .font(Face.title(11))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(count)))
+                    Spacer(minLength: 4)
+                }
+                .foregroundStyle(Color.quiet)
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(Springy(scale: 0.985))
+            .help(open ? "Hide the finished countdowns" : "Show the finished countdowns")
+            .accessibilityLabel(Counted.text(
+                "sidebar.finished", count, one: "Finished, %lld countdown", other: "Finished, %lld countdowns"))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(open ? Text("Expanded") : Text("Collapsed"))
+            Menu {
+                Button("Clear Finished…", role: .destructive) { model.requestClearFinished() }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.quiet)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Clear the finished countdowns")
+            .accessibilityLabel("Finished countdowns")
+        }
+        .padding(.bottom, 2)
     }
 }
 
@@ -651,12 +730,21 @@ struct Studio: View {
     static let width: CGFloat = 560
     static let labelWidth: CGFloat = 64
 
+    /// True once the end day is over, for an event that does not repeat.
+    private var finished: Bool { event.isFinished(at: model.now) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 Group {
-                    WidgetTray(event: $event)
+                    // A countdown that is over has no more use for a widget:
+                    // in its place, the wait it was and the ways on from it.
+                    if finished {
+                        FinishedPanel(event: $event)
+                    } else {
+                        WidgetTray(event: $event)
+                    }
                     VStack(alignment: .leading, spacing: 18) {
                         if event.period != nil {
                             // The calendar sets its dates and starts it over,
@@ -666,8 +754,9 @@ struct Studio: View {
                             row("Counts") { KindField(event: $event, now: model.now) }
                             row(event.isCountUp ? "Since" : "Dates") { DateFields(event: $event) }
                         }
-                        // Something that never ends has nothing to start over.
-                        if event.period == nil, !event.isCountUp {
+                        // Something that never ends has nothing to start over,
+                        // and a finished countdown has Make it repeat above.
+                        if event.period == nil, !event.isCountUp, !finished {
                             row("Repeat", alignment: .top, labelInset: 7) {
                                 RepeatField(
                                     event: $event, now: model.now,
@@ -689,6 +778,7 @@ struct Studio: View {
             .frame(width: Self.width)
             // The widget panel changes height: the rows under it move with it.
             .animation(Motion.quick, value: event.isCountUp)
+            .animation(Motion.settle, value: finished)
             .animation(Motion.settle, value: event.slot)
             .animation(Motion.settle, value: model.placedSlots)
             .padding(.horizontal, 28)
@@ -899,7 +989,8 @@ struct WidgetTray: View {
 }
 
 /// Gives the event one of the numbered slot widgets and says, in three steps,
-/// how to get that widget onto the desktop.
+/// how to get that widget onto the desktop. Only for an event still counting:
+/// a finished one has its `FinishedPanel` here.
 struct DesktopDock: View {
     @EnvironmentObject private var model: AppModel
     let event: CountdownEvent
@@ -923,8 +1014,7 @@ struct DesktopDock: View {
                 .frame(width: 30)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(finished ? "This countdown has finished"
-                    : event.isCountUp ? "Put this count-up on your desktop" : "Put this countdown on your desktop")
+                Text(event.isCountUp ? "Put this count-up on your desktop" : "Put this countdown on your desktop")
                     .font(Face.title(13))
                 Text(unpinnedHint)
                     .font(Face.text(11.5))
@@ -933,30 +1023,15 @@ struct DesktopDock: View {
             }
             Spacer(minLength: 8)
             if let free = model.firstFreeSlot {
-                // Not the thing to do next for a countdown that is over.
-                Group {
-                    if finished {
-                        Button("Set Up Widget") { model.assign(slot: free, to: event.id) }
-                            .buttonStyle(.bordered)
-                    } else {
-                        Button("Set Up Widget") { model.assign(slot: free, to: event.id) }
-                            .buttonStyle(.borderedProminent)
-                    }
-                }
-                .controlSize(.large)
-                .help("Assigns this event to Slot \(free)")
+                Button("Set Up Widget") { model.assign(slot: free, to: event.id) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .help("Assigns this event to Slot \(free)")
             } else {
                 // Every slot is taken: ask which event to take off its widget.
                 // The dots, as in the Event menu: this one asks before it acts.
-                Group {
-                    if finished {
-                        Button("Set Up Widget…") { picking.wrappedValue = true }
-                            .buttonStyle(.bordered)
-                    } else {
-                        Button("Set Up Widget…") { picking.wrappedValue = true }
-                            .buttonStyle(.borderedProminent)
-                    }
-                }
+                Button("Set Up Widget…") { picking.wrappedValue = true }
+                    .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .popover(isPresented: picking.projectedValue, arrowEdge: .bottom) {
                         picker("Choose a slot")
@@ -987,12 +1062,7 @@ struct DesktopDock: View {
 
     /// What "Set Up Widget" will lead to: straight onto a widget that is already
     /// out and empty, or to the steps for dragging one out.
-    private var finished: Bool { event.isFinished(at: model.now) }
-
     private var unpinnedHint: LocalizedStringKey {
-        if finished {
-            return "A widget would count the days since it ended. The four slots are better kept for what is still to come."
-        }
         if let free = model.firstFreeSlot, model.placedSlots.contains(free) {
             return "Your **Slot \(free)** widget is empty and will show it straight away."
         }
@@ -1050,13 +1120,6 @@ struct DesktopDock: View {
             }
             // The buttons are taller than the line of type they sit on.
             .padding(.vertical, -3)
-
-            if finished {
-                Text("This countdown has finished and is still assigned to Slot \(slot). Unassign it to free the slot for another event.")
-                    .font(Face.text(11.5))
-                    .foregroundStyle(Color.quiet)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
 
             if !placed || stepsReopened.wrappedValue {
                 HStack(alignment: .top, spacing: 14) {

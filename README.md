@@ -203,6 +203,15 @@ On its end date a countdown reads **Done today**. From the next day it counts
 the days since, and moves to the **Finished** group at the bottom of the
 sidebar until you delete it.
 
+Select a finished countdown and, in place of the widget set-up, the window
+says what it was, such as **4 days · 31 Jan – 4 Feb**, and offers the ways on:
+**Count again** starts a new countdown from today, as long as the last one or
+to a date you pick, and hands it the old one's widget; **Make it repeat** sets
+it to repeat weekly, monthly or yearly; **Delete…** removes it. Click the
+**Finished** heading to fold the group away. The **⋯** beside it has **Clear
+Finished…**, which deletes every finished countdown after asking; Edit › Undo
+brings them all back in one step.
+
 For something that comes round again, set **Repeat** to Weekly, Monthly or
 Yearly, when you add the event or later. **Custom** takes any other rhythm:
 every 10 days, every 2 weeks, every 3 months. The shortest is every 2 days. A repeating

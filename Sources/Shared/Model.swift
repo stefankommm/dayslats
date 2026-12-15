@@ -407,10 +407,11 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     }
 
     /// A day, short enough for a card: "Thu 17 Dec", with the year when it is
-    /// not this one.
-    static func shortDay(_ date: Date, at now: Date) -> String {
+    /// not this one; "17 Dec" without the weekday.
+    static func shortDay(_ date: Date, at now: Date, weekday: Bool = true) -> String {
         let cal = Calendar.current
-        var format = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        var format = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        if weekday { format = format.weekday(.abbreviated) }
         if cal.component(.year, from: date) != cal.component(.year, from: now) {
             format = format.year()
         }

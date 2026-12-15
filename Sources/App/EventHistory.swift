@@ -88,6 +88,8 @@ final class EventHistory {
         from old: [CountdownEvent], to new: [CountdownEvent]
     ) -> (name: String, key: String?) {
         if new.count > old.count { return (String(localized: "Add Event"), nil) }
+        // Only clearing the finished countdowns takes more than one at a time.
+        if new.count < old.count - 1 { return (String(localized: "Clear Finished"), nil) }
         if new.count < old.count { return (String(localized: "Delete Event"), nil) }
         let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let changed = new.filter { before[$0.id] != $0 }

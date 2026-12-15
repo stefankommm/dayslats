@@ -32,6 +32,20 @@ final class AppModel: ObservableObject {
     @Published var pendingDelete: CountdownEvent.ID?
     /// Its name, kept so the dialog still reads right while it closes.
     private(set) var pendingDeleteTitle = ""
+    /// True while the Finished group in the sidebar is folded away. Kept for
+    /// the next launch.
+    @Published var finishedCollapsed = Snapshot.isDemo
+        ? Snapshot.foldsFinished : UserDefaults.standard.bool(forKey: AppModel.collapsedKey) {
+        didSet {
+            guard finishedCollapsed != oldValue, !Snapshot.isDemo else { return }
+            UserDefaults.standard.set(finishedCollapsed, forKey: Self.collapsedKey)
+        }
+    }
+    private static let collapsedKey = "finishedCollapsed"
+    /// True while "Clear Finished…" is waiting for confirmation.
+    @Published var pendingClear = false
+    /// How many it asked about, kept so the dialog still reads right while it closes.
+    private(set) var pendingClearCount = 0
     /// The event last deleted, kept so its studio still shows it while it fades out.
     private var lastDeleted: CountdownEvent?
     /// Slots whose widget is out on the desktop or in Notification Centre.
@@ -358,6 +372,7 @@ final class AppModel: ObservableObject {
                 selection = id
             }
             if let id = selection, !old.contains(where: { $0.id == id }) { selection = sortedEvents.first?.id }
+            revealSelection()
         }
         // A delete dialog for an event that is no longer there has nothing to ask.
         if let id = pendingDelete, !old.contains(where: { $0.id == id }) { pendingDelete = nil }
@@ -412,7 +427,9 @@ final class AppModel: ObservableObject {
         guard let id = CountdownEvent.id(from: link), events.contains(where: { $0.id == id }) else { return }
         draft = nil
         pendingDelete = nil
+        pendingClear = false
         select(id)
+        revealSelection()
         sidebarFocusRequests += 1
     }
 
@@ -430,9 +447,10 @@ final class AppModel: ObservableObject {
     }
 
     /// Moves the selection up or down the sidebar order. The time ahead is
-    /// the entry above the first event.
+    /// the entry above the first event, and the Finished group is passed by
+    /// while it is folded away.
     func moveSelection(by offset: Int) {
-        let ids = sortedEvents.map(\.id)
+        let ids = sortedEvents.filter { !finishedCollapsed || !$0.isFinished(at: now) }.map(\.id)
         guard !ids.isEmpty else { return }
         if showsTimeAhead, offset < 0 { return }
         let current = selection.flatMap { ids.firstIndex(of: $0) } ?? -1
@@ -593,6 +611,56 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The countdowns that are over, as the Finished group lists them.
+    var finishedEvents: [CountdownEvent] { sortedEvents.filter { $0.isFinished(at: now) } }
+
+    func requestClearFinished() {
+        pendingClearCount = finishedEvents.count
+        pendingClear = pendingClearCount > 0
+    }
+
+    /// Deletes every finished countdown at once: one step for Edit > Undo.
+    func clearFinished() {
+        let gone = Set(finishedEvents.map(\.id))
+        guard !gone.isEmpty else { return }
+        lastDeleted = events.first { $0.id == selection && gone.contains($0.id) }
+        withAnimation(Motion.settle) {
+            events.removeAll { gone.contains($0.id) }
+            if let id = selection, gone.contains(id) { selection = sortedEvents.first?.id }
+        }
+    }
+
+    /// Counts again from today, as a new countdown: for as many days as the
+    /// finished one ran, or to the day given. The finished one stays in
+    /// Finished as it was, and hands its widget and its place on the Wall to
+    /// the new one, which has more use for them.
+    func countAgain(_ id: CountdownEvent.ID, until end: Date? = nil) {
+        guard let index = events.firstIndex(where: { $0.id == id }) else { return }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        var copy = events
+        var next = copy[index]
+        next.id = UUID()
+        next.start = now
+        next.end = end ?? cal.date(byAdding: .day, value: max(1, next.spanDays), to: today) ?? cal.dayAfter(today)
+        copy[index].slot = nil
+        copy[index].pinOrder = nil
+        copy.append(next)
+        // One change to the list, so one step for Edit > Undo.
+        withAnimation(Motion.settle) {
+            events = copy
+            selection = next.id
+        }
+    }
+
+    /// Opens the Finished group when the selected event is in it and out of
+    /// sight: a click on its widget or an Undo led there.
+    private func revealSelection() {
+        guard finishedCollapsed, let event = selectedEvent?.resolved(at: now), event.isFinished(at: now)
+        else { return }
+        finishedCollapsed = false
+    }
+
     /// Gives a slot to one event and takes it away from whichever event had it.
     func assign(slot: Int?, to id: CountdownEvent.ID) {
         var copy = events
@@ -749,11 +817,12 @@ struct EventCommands: Commands {
 /// `--ideas` to open the sheet with the ready-made countdowns beside the form.
 /// `--ahead` shows the time ahead in place of an event, `--ahead=months` or
 /// `--ahead=year` at the other horizons; `--few` leaves two events and `--many`
-/// makes twelve. `--contrast` outlines the controls as Increase Contrast does.
-/// `--settings` pictures the Settings window and `--about` the About panel
-/// instead of the main window. A popover is a window of its own: add `--screen`
-/// to take the picture off the screen, with the popover in it. Nothing is saved
-/// in either mode.
+/// makes twelve. `--folded` folds the Finished group away and `--clear` asks
+/// whether to clear it. `--contrast` outlines the controls as Increase Contrast
+/// does. `--settings` pictures the Settings window and `--about` the About
+/// panel instead of the main window. A popover is a window of its own: add
+/// `--screen` to take the picture off the screen, with the popover in it.
+/// Nothing is saved in either mode.
 enum Snapshot {
     static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
 
@@ -816,6 +885,10 @@ enum Snapshot {
 
     /// `--contrast` outlines the controls as Increase Contrast does.
     static let contrast = isDemo && CommandLine.arguments.contains("--contrast")
+    /// `--folded` folds the Finished group away.
+    static let foldsFinished = isDemo && CommandLine.arguments.contains("--folded")
+    /// `--clear` asks whether to clear the finished countdowns.
+    static let asksToClear = isDemo && CommandLine.arguments.contains("--clear")
 
     /// `--problem` shows the alert for an events file that could not be read.
     static let showsProblem = isDemo && CommandLine.arguments.contains("--problem")
