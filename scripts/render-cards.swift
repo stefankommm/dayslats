@@ -127,7 +127,10 @@ struct RenderCards {
             fatalError("usage: render-cards out.png [--dark] [--up] [--milestone] [--wide] [--list] [--wall]")
         }
         let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
+        // The same day as the window pictures, so that the pictures agree
+        // with each other: 10 February 2027.
+        let now = cal.date(from: DateComponents(year: 2027, month: 2, day: 10, hour: 10))!
+        let today = cal.startOfDay(for: now)
         func make(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, left: Int, span: Int) -> CountdownEvent {
             var e = CountdownEvent()
             e.title = title; e.symbol = symbol; e.colorHex = hex; e.style = style
@@ -165,7 +168,7 @@ struct RenderCards {
         let countdowns = [
             make("New Year \(year + 1)", "sparkles", "#2346E8", .bar, left: newYear, span: 365),
             make("Thesis deadline", "graduationcap.fill", "#F27B21", .dots, left: 42, span: 120),
-            make("Christmas", "snowflake", "#E23D28", .tally, left: 10, span: 357),
+            make("Ski trip", "snowflake", "#E23D28", .tally, left: 12, span: 40),
             make("Trip to Lisbon", "airplane", "#12735F", .gradient, left: 9, span: 60),
             make("Product launch", "flag.checkered", "#F5B700", .ring, left: 3, span: 30),
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
@@ -180,13 +183,13 @@ struct RenderCards {
             ]
             wall[1].pinOrder = 1
             wall[5].pinOrder = 2
-            let order = EventStore.wall(wall, at: Date())
-            save(WallSheet(events: order, now: Date(), dark: dark), to: args[1])
+            let order = EventStore.wall(wall, at: now)
+            save(WallSheet(events: order, now: now, dark: dark), to: args[1])
             return
         }
         let events = args.contains("--up") || reached ? counting : countdowns
         save(Sheet(
-            events: events, now: Date(), dark: dark,
+            events: events, now: now, dark: dark,
             wide: args.contains("--wide"), list: args.contains("--list")), to: args[1])
     }
 

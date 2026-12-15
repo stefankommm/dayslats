@@ -32,8 +32,9 @@ that mattered, in a window and in desktop widgets.
 - **The time ahead.** Every countdown on one timeline, so you can see what
   falls close together and how much room there is before the next one. In the
   window, and as a widget.
-- **Desktop and Notification Centre widgets**, small and medium, plus a list
-  of all events in medium and large.
+- **Desktop and Notification Centre widgets**: one event in a small or medium
+  widget, a list of all events, and a **Wall** of 2, 4 or 8 cards with the
+  ones you pin first.
 - **Six card styles and nine colours**, or any colour of your own. The newest,
   **Tally**, draws one square for each day left.
 - **Private by design.** No account, no network access, no analytics. Events
@@ -138,15 +139,15 @@ empties it again. One that is already in your list wears a tick.
 | Yours, with a date | Birthday, Anniversary, Payday, Rent, Holiday and Deadline: the form opens for the date |
 
 The countdowns of time itself follow the calendar, so they always have
-something to show: on 14 December **This year** reads “17 days left” under the
-name 2026, and at midnight on New Year’s Eve it moves on to 2027. They are called after what they
-count, 2026, Q4 2026 or December, until you give them a name of your own, and
-their dates are the calendar’s, not yours to set. **The weekend** counts to
+something to show: on 10 February **This year** reads “324 days left” under the
+name 2027, and at midnight on New Year’s Eve it moves on to 2028. They are
+called after what they count, 2027, Q1 2027 or February, until you give them a
+name of your own, and their dates are the calendar’s, not yours to set. **The weekend** counts to
 the next weekend as your region has it, and reads **Today** on its first day.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ready-made-year-dark.png">
-  <img src="docs/ready-made-year-light.png" alt="This year as a countdown in December: 2026, 95 % gone">
+  <img src="docs/ready-made-year-light.png" alt="This year as a countdown in February: 2027, 11 % gone, among the other countdowns of time itself">
 </picture>
 
 Everything is worked out on your Mac from today’s date and the region it is
@@ -204,19 +205,30 @@ the days since, and moves to the **Finished** group at the bottom of the
 sidebar until you delete it.
 
 Select a finished countdown and, in place of the widget set-up, the window
-says what it was, such as **4 days · 31 Jan – 4 Feb**, and offers the ways on:
-**Count again** starts a new countdown from today, as long as the last one or
-to a date you pick, and hands it the old one's widget; **Make it repeat** sets
-it to repeat weekly, monthly or yearly; **Delete…** removes it. Click the
-**Finished** heading to fold the group away. The **⋯** beside it has **Clear
-Finished…**, which deletes every finished countdown after asking; Edit › Undo
-brings them all back in one step.
+says what it was and offers the ways on from it. **Count again** starts a new
+countdown from today, as long as the last one or to a date you pick; the
+finished one stays in Finished and hands the new one its widget and its place
+on the Wall. **Make it repeat** sets it to repeat weekly, monthly or yearly,
+and **Delete…** removes it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/finished-dark.png">
+  <img src="docs/finished-light.png" alt="A finished countdown selected: 4 days, 31 Jan – 4 Feb, ended 6 days ago, with Count again, Make it repeat and Delete">
+</picture>
+
+Click the **Finished** heading to fold the group away; the number beside it
+says how many are in it. The **⋯** next to it has **Clear Finished…**, which
+asks first and deletes every finished countdown at once. Edit › Undo brings
+them all back in one step.
+
+### Repeating countdowns
 
 For something that comes round again, set **Repeat** to Weekly, Monthly or
 Yearly, when you add the event or later. **Custom** takes any other rhythm:
-every 10 days, every 2 weeks, every 3 months. The shortest is every 2 days. A repeating
-countdown reads **Today** on its end date and starts over at midnight: the next
-round runs from the old end date to the same day one repeat on.
+every 10 days, every 2 weeks, every 3 months. The shortest is every 2 days. A
+repeating countdown reads **Today** on its end date and starts over at
+midnight: the next round runs from the old end date to the same day one repeat
+on.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/repeat-dark.png">
@@ -254,9 +266,11 @@ remembers the horizon you chose.
 **Tally**, **Fill**, **Dial** and **Numeral**. Most draw how much of the wait
 is behind you. Tally draws what is still ahead: one square for each day left,
 so ten days is ten squares. The squares are as large as the card allows and
-shrink as the count grows; past what fits, a square stands for several days,
-and on the last day they are hours. **Settings** picks the style a new event
-starts in.
+shrink as the count grows. Past what fits, a square stands for several days,
+and a line under them says so (**■ = 3 days**), so the squares never disagree
+with the number; on the last day they are hours. For a count-up the squares
+are the days to the next milestone, which the same line names. **Settings**
+picks the style a new event starts in.
 
 ### Widgets
 
@@ -276,36 +290,37 @@ the desktop or into Notification Centre.
 | Wall | 2, 4 or 8 cards at once: the events you pin first, then the countdowns that end soonest |
 
 **Widgets**, at the foot of the sidebar, lists the slots in use and one spare:
-which event each one holds, and whether its widget has been placed yet. A green tick means the
-widget is out and showing the event. Click a slot to go to its event, or an
-empty slot to put the selected event there.
+which event each one holds, and whether its widget has been placed yet. A
+green tick means the widget is out and showing the event. Click a slot to go
+to its event, or the spare slot to put the selected event there.
 
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
 To show an event in a different slot widget, use **Change Slot**; **Unassign**
 takes it off its widget. **Wall**, **Next up**, **All events** and **Time
-ahead** fill themselves in and need no setup. Click a widget to open Dayslats on the event
-it shows, and right-click a placed widget to switch between small and medium.
+ahead** fill themselves in and need no setup. Click a widget to open Dayslats
+on the event it shows, and right-click a placed widget to switch between its
+sizes.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-widget-dark.png">
-  <img src="docs/time-ahead-widget-light.png" width="620" alt="The Time ahead widget, medium and large">
-</picture>
+**Wall** comes in medium, large and extra large, with 2, 4 or 8 cards. Pin an
+event to put it first: right-click it in the sidebar and choose **Pin to the
+Wall**, or click the pin beside its name. Pinned events show a small pin in
+the sidebar and keep the order you pinned them in. The cards left over go to
+the countdowns that end soonest, and to count-ups only once every countdown
+has a card. A cell with nothing to show says how to fill it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/wall-dark.png">
   <img src="docs/wall-light.png" width="620" alt="The Wall widget in its three sizes, the large one with a cell to spare">
 </picture>
 
-**Wall** comes in medium, large and extra large, with 2, 4 or 8 cards. Pin an
-event to put it first: right-click it in the sidebar and choose **Pin to the
-Wall**, or click the pin beside its name. Pinned events show a small pin in the
-sidebar and keep the order you pinned them in. The cards left over go to the
-countdowns that end soonest, and to count-ups only once every countdown has a
-card. A cell with nothing to show says how to fill it.
-
 **Time ahead** comes in medium and large. Click a lane to open that event, or
 anywhere else on it to open the timeline in Dayslats.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-widget-dark.png">
+  <img src="docs/time-ahead-widget-light.png" width="620" alt="The Time ahead widget, medium and large">
+</picture>
 
 If widgets stop updating or come up blank after you replace the app with a
 newer copy, open Dayslats once: it restarts its widgets on the first launch of
@@ -367,14 +382,15 @@ For development, `Dayslats --demo` opens the window on demo events without
 touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
 picture of it and quits. The flags that pick what is shown are listed in the
 `Snapshot` comment in `Sources/App/DayslatsApp.swift`: `--first`, `--time`,
-`--ideas` and `--ready=year` picture the ready-made countdowns, and `--up` and
-`--since=100` count-ups; `--ahead` pictures the time ahead. A snapshot shows no
-window and does not take the keyboard. The window pictures above are made this
-way and framed with `scripts/frame-shot.swift`; the card styles come from
-`scripts/render-cards.swift`, which takes `--up` and `--milestone` for
-count-ups, and the Time ahead widget from `scripts/render-time-ahead.swift`.
-Set `DAYSLATS_EVENTS` to a path to run the app on an events file other than the
-real one.
+`--ideas` and `--ready=year` picture the ready-made countdowns, `--up` and
+`--since=100` count-ups, `--ahead` the time ahead, and `--folded` and `--clear`
+the Finished group. Every picture on this page is taken on one day, with
+`--today=2027-02-10`. A snapshot shows no window and does not take the
+keyboard. The window pictures are framed with `scripts/frame-shot.swift`; the
+card styles come from `scripts/render-cards.swift`, which takes `--up` and
+`--milestone` for count-ups and `--wall` for the Wall widget, and the Time
+ahead widget from `scripts/render-time-ahead.swift`. Set `DAYSLATS_EVENTS` to a
+path to run the app on an events file other than the real one.
 
 Every push is built on GitHub Actions, and pushing a `v*` tag publishes a
 release with `Dayslats.dmg` attached.

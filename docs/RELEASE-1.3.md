@@ -15,13 +15,31 @@
   starters such as Birthday, Payday or New job that only need their date. The
   countdowns of time itself follow the calendar and never run out. In the New
   Event sheet, **Need an idea?** brings them up beside the form.
+- **The time ahead.** **Time ahead**, at the top of the sidebar (⌘T), draws
+  every countdown on one timeline from today, over 4 weeks, 3 months or a
+  year, with the coming rounds of repeating ones further along their lanes.
+  Count-ups, which have no end to place, are listed under it with the
+  milestone each is on the way to. It is also a widget, in medium and large.
+- **The Wall.** A widget of 2, 4 or 8 cards at once, with no slots to assign.
+  Pin an event to the Wall from its menu in the sidebar or with the pin
+  beside its name, and it comes first; the other cards go to the countdowns
+  that end soonest.
 - **Tally**, a sixth card style: one square for each day left, so ten days
-  is ten squares. The squares shrink as the count grows, and on the last day
-  they are hours. On a count-up they are the days to the next milestone.
+  is ten squares. The squares shrink as the count grows, and when one square
+  has to stand for several days a line under them says so. On a count-up they
+  are the days to the next milestone.
+- **After a countdown ends.** A finished countdown says what it was, such as
+  **4 days · 31 Jan – 4 Feb**, and offers **Count again** (as long again from
+  today, or to a date you pick), **Make it repeat** and **Delete**. The
+  **Finished** group folds away, shows how many are in it, and has **Clear
+  Finished…**, which Edit › Undo takes back in one step.
 
 ## Good to know
 
+- Dayslats still has four slot widgets. The **Widgets** list in the sidebar
+  now shows the slots in use and one spare.
 - Next up still shows only countdowns; All events lists count-ups after them.
 - A file saved by Dayslats 1.3 still opens in 1.2. There a count-up shows as a
   countdown that ended on its first day, an event that follows the calendar
-  keeps the dates it was last saved with, and a Tally card is drawn as Slats.
+  keeps the dates it was last saved with, a Tally card is drawn as Slats, and
+  pins are ignored.

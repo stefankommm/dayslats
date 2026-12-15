@@ -162,7 +162,8 @@ struct RenderSocialPreview {
         let args = CommandLine.arguments
         guard args.count == 3 else { fatalError("usage: render-social-preview banner.png social-preview.png") }
         let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
+        // The same day as the README's other pictures: 10 February 2027.
+        let today = cal.date(from: DateComponents(year: 2027, month: 2, day: 10))!
         func make(_ title: String, _ symbol: String, _ hex: String, _ style: CardStyle, left: Int, span: Int) -> CountdownEvent {
             var e = CountdownEvent()
             e.title = title; e.symbol = symbol; e.colorHex = hex; e.style = style
@@ -171,7 +172,7 @@ struct RenderSocialPreview {
             return e
         }
         let events = [
-            "newyear": make("New Year", "sparkles", "#2346E8", .bar, left: 27, span: 365),
+            "newyear": make("Spring break", "sun.max.fill", "#2346E8", .bar, left: 27, span: 60),
             "thesis": make("Thesis deadline", "graduationcap.fill", "#F27B21", .dots, left: 42, span: 120),
             "trip": make("Trip to Lisbon", "airplane", "#12735F", .gradient, left: 9, span: 60),
             "launch": make("Product launch", "flag.checkered", "#F5B700", .ring, left: 3, span: 30),
