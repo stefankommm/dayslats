@@ -434,11 +434,18 @@ atomic_write(fields_file, json.dumps([
      "recurrence": {"every": 1, "unit": "month"}},
     {"id": str(uuid.uuid4()).upper(), "title": "Odd runs", "start": "2026-10-01", "countsUp": True,
      "runs": "not a list", "period": "decade"},
+    {"id": str(uuid.uuid4()).upper(), "title": "Null end", "start": "2026-09-01", "end": None, "countsUp": True},
+    {"id": str(uuid.uuid4()).upper(), "title": "Odd look", "end": "2027-06-01",
+     "symbol": 12, "style": ["bar"], "colorHex": False},
 ], indent=2))
 drv3 = Driver(fields_file)
 try:
     st = drv3.ready
-    assert len(st["events"]) == 3, f"Expected 3 events, got {st['events']}"
+    assert len(st["events"]) == 5, f"Expected 5 events, got {st['events']}"
+    null_end = next(e for e in st["events"] if e["title"] == "Null end")
+    assert null_end["countsUp"] is True and null_end["end"] == null_end["start"], f"Null end not taken as none: {null_end}"
+    odd_look = next(e for e in st["events"] if e["title"] == "Odd look")
+    assert (odd_look["symbol"], odd_look["style"], odd_look["colorHex"]) == ("flag.checkered", "bar", "#2346E8"), f"Wrong-typed fields did not fall back: {odd_look}"
     up = next(e for e in st["events"] if e["id"] == up_id)
     assert up["countsUp"] is True and up.get("pinOrder") == 1 and up["runs"] == 2, f"Count-up fields lost, or one bad run took the rest: {up}"
     assert up.get("period") is None and up.get("repeatPhrase") is None, f"Count-up kept a period or repeat: {up}"

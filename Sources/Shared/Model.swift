@@ -681,9 +681,10 @@ enum EventDate {
 
 extension CountdownEvent {
     /// Decodes an event forgivingly: only `title` and `end` are required.
-    /// Missing optional-looking fields (`id`, `start`, `symbol`, `style`,
-    /// `colorHex`) take defaults, and an unreadable `recurrence` or
-    /// out-of-range `slot` is dropped rather than rejecting the event.
+    /// Missing or unreadable optional fields (`symbol`, `style`, `colorHex`)
+    /// take defaults, a missing `id` or `start` too, and an unreadable
+    /// `recurrence` or out-of-range `slot` is dropped rather than rejecting
+    /// the event.
     init(from decoder: Decoder) throws {
         self = try DecodedEvent(from: decoder).event
     }
@@ -700,18 +701,22 @@ extension CountdownEvent {
         title = try fields.decode(String.self, forKey: .title)
         countsUp = try? fields.decodeIfPresent(Bool.self, forKey: .countsUp)
         let savedStart = try fields.decodeIfPresent(Date.self, forKey: .start)
-        if isCountUp, let savedStart, !fields.contains(.end) {
+        // `"end": null` is taken for no end, as a missing one is.
+        let noEnd = !fields.contains(.end) || (try? fields.decodeNil(forKey: .end)) == true
+        if isCountUp, let savedStart, noEnd {
             end = savedStart
         } else {
             end = try fields.decode(Date.self, forKey: .end)
         }
         start = savedStart ?? (isCountUp ? end : Calendar.current.startOfDay(for: Date()))
-        let rawSymbol = try fields.decodeIfPresent(String.self, forKey: .symbol)?
+        // A symbol, style or colour of the wrong kind, a number say, falls
+        // back to its default alone, as one that is missing does.
+        let rawSymbol = ((try? fields.decodeIfPresent(String.self, forKey: .symbol)) ?? nil)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         symbol = rawSymbol?.isEmpty == false ? rawSymbol! : Self.defaultSymbol
-        style = try fields.decodeIfPresent(CardStyle.self, forKey: .style) ?? .bar
-        colorHex = (try fields.decodeIfPresent(String.self, forKey: .colorHex)).flatMap(Stock.resolveHex)
-            ?? Self.defaultColorHex
+        style = ((try? fields.decodeIfPresent(CardStyle.self, forKey: .style)) ?? nil) ?? .bar
+        colorHex = ((try? fields.decodeIfPresent(String.self, forKey: .colorHex)) ?? nil)
+            .flatMap(Stock.resolveHex) ?? Self.defaultColorHex
         slot = (try? fields.decodeIfPresent(Int.self, forKey: .slot))
             .flatMap { $0 }.flatMap { (1...Self.slotCount).contains($0) ? $0 : nil }
         pinOrder = (try? fields.decodeIfPresent(Int.self, forKey: .pinOrder)).flatMap { $0 }

@@ -110,7 +110,7 @@ calendar:
   - `countsUp`: `true` for a count-up: it counts the days since `start` and never ends. Dayslats writes `end` equal to `start` for one.
   - `runs`: for a count-up, its past runs, oldest first: objects with `start`, `end` (dates) and `days` (integer). Dayslats keeps the last 100.
   - `period`: `"year"`, `"quarter"`, `"month"` or `"week"`: the event follows that stretch of the calendar and its dates are set by it. Dayslats also writes the matching `recurrence` (`year`, 3 `month`s, `month`, `week`). Ignored on a count-up.
-- Anything this version cannot read in an optional field (an unknown `period`, a malformed `runs` or `recurrence`, a `slot` outside `1`–`4`) is dropped and the event is kept. Malformed entries in the array (no `title`, no readable `end`) are skipped individually and reported once in a quiet banner rather than emptying the list. Dayslats writes them back unchanged, after the events, every time it saves.
+- Anything this version cannot read in an optional field (an unknown `period`, a malformed `recurrence` or past run, a `slot` outside `1`–`4`) is dropped and the event is kept; a `symbol`, `style` or `colorHex` of the wrong type falls back to its default. For a count-up, `"end": null` counts as no `end`. Malformed entries in the array (no `title`, no readable `end`) are skipped individually and reported once in a quiet banner rather than emptying the list. Dayslats writes them back unchanged, after the events, every time it saves.
 - Dayslats writes every date as an ISO-8601 timestamp and the keys in alphabetical order.
 
 ### One-line shell example (no `osascript`)
