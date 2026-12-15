@@ -1,0 +1,406 @@
+#!/bin/bash
+# Tests forgiving JSON reading, outside file watching (in-place and atomic
+# rename), 3-way merging with unsaved edits, self-save loop avoidance, and
+# dayslats://add URL handling against a temporary events file.
+#
+# Shows no window, takes no focus, and never touches
+# ~/Library/Application Support/Dayslats/events.json.
+#
+# Usage:
+#   scripts/test-outside-edits.sh [--no-build]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ "${1:-}" != "--no-build" ]; then
+  ./build.sh
+fi
+
+BIN="$PWD/build/Dayslats.app/Contents/MacOS/Dayslats"
+if [ ! -x "$BIN" ]; then
+  echo "error: $BIN not found; run ./build.sh first" >&2
+  exit 1
+fi
+
+front_app() {
+  lsappinfo front 2>/dev/null || echo "unknown"
+}
+
+FRONT_BEFORE="$(front_app)"
+echo "lsappinfo front (before): $FRONT_BEFORE"
+
+TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/dayslats-outside-edits.XXXXXX")"
+trap 'rm -rf "$TMPDIR"' EXIT
+
+python3 - "$BIN" "$TMPDIR" "$FRONT_BEFORE" <<'PY'
+import json
+import os
+import subprocess
+import sys
+import time
+import uuid
+
+bin_path, tmpdir, front_before = sys.argv[1], sys.argv[2], sys.argv[3]
+events_file = os.path.join(tmpdir, "events.json")
+
+def front_app():
+    out = subprocess.check_output(["lsappinfo", "front"], text=True).strip()
+    return out
+
+def check_no_focus_stolen(stage):
+    cur = front_app()
+    print(f"lsappinfo front ({stage}): {cur}")
+    # Also verify no Dayslats process became frontmost
+    info = subprocess.check_output(["lsappinfo", "info", "-only", "name", cur], text=True).strip()
+    assert "Dayslats" not in info, f"Dayslats stole focus at {stage}: {info}"
+
+class Driver:
+    def __init__(self, path):
+        env = os.environ.copy()
+        env["DAYSLATS_EVENTS_FILE"] = path
+        self.proc = subprocess.Popen(
+            [bin_path, "--headless-test"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+            env=env,
+        )
+        self.ready = self._read()
+        assert self.ready["tag"] == "READY", f"Expected READY, got {self.ready}"
+
+    def _read(self):
+        line = self.proc.stdout.readline()
+        if not line:
+            err = self.proc.stderr.read()
+            raise RuntimeError(f"App exited unexpectedly. stderr={err!r}")
+        return json.loads(line)
+
+    def send(self, cmd):
+        self.proc.stdin.write(cmd + "\n")
+        self.proc.stdin.flush()
+        return self._read()
+
+    def close(self):
+        try:
+            self.proc.stdin.write("QUIT\n")
+            self.proc.stdin.flush()
+            self.proc.wait(timeout=5)
+        except Exception:
+            self.proc.kill()
+            self.proc.wait()
+
+def atomic_write(path, content):
+    tmp = path + ".tmp." + str(uuid.uuid4())
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.replace(tmp, path)
+
+def inplace_write(path, content):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+
+# 1. Safety guard: --headless-test refuses to run without DAYSLATS_EVENTS_FILE.
+print("Test 1: safety guard without DAYSLATS_EVENTS_FILE...")
+clean_env = {k: v for k, v in os.environ.items() if k not in ("DAYSLATS_EVENTS_FILE", "DAYSLATS_EVENTS")}
+res = subprocess.run([bin_path, "--headless-test"], env=clean_env, capture_output=True, text=True)
+assert res.returncode != 0, "Expected non-zero exit when DAYSLATS_EVENTS_FILE is unset"
+print("  PASS")
+
+# 2. Forgiving read on launch: minimal event + v1.2.0 event + malformed event.
+print("Test 2: forgiving read, defaults, skipped banner once, no rewrite while skipped...")
+v12_id = str(uuid.uuid4()).upper()
+initial_payload = json.dumps([
+    {"title": "Flight to Tokyo", "end": "2026-12-23"},
+    {
+        "id": v12_id,
+        "title": "New Year 2027",
+        "symbol": "sparkles",
+        "start": "2026-01-01T00:00:00Z",
+        "end": "2027-01-01T00:00:00Z",
+        "style": "bar",
+        "colorHex": "#2346E8",
+        "slot": 1,
+    },
+    {"title": "Broken entry", "end": "not-a-date"},
+], indent=2)
+atomic_write(events_file, initial_payload)
+
+drv = Driver(events_file)
+try:
+    check_no_focus_stolen("during-launch")
+    st = drv.ready
+    assert len(st["events"]) == 2, f"Expected 2 valid events, got {st['events']}"
+    flight = next(e for e in st["events"] if e["title"] == "Flight to Tokyo")
+    assert flight["symbol"] == "flag.checkered"
+    assert flight["style"] == "bar"
+    assert flight["colorHex"] == "#2346E8"
+    uuid.UUID(flight["id"])  # valid UUID generated
+    assert st.get("notice") == "skipped:1", f"Expected skipped:1 notice, got {st.get('notice')}"
+    # File must NOT have been rewritten while skipped entry exists
+    with open(events_file, "r", encoding="utf-8") as f:
+        assert f.read() == initial_payload, "File with skipped entry was unexpectedly rewritten on read"
+    # Dismiss notice -> must stay dismissed when file does not change
+    st = drv.send("DISMISS_NOTICE")
+    assert st.get("notice") is None
+    st = drv.send("WAIT 300")
+    assert st.get("notice") is None
+    print("  PASS")
+
+    # 3. Atomic replace-by-rename with missing ID -> watcher detects, clears notice,
+    # writes back generated UUID, and does NOT loop.
+    print("Test 3: atomic rename, missing ID write-back, and no reload loop...")
+    reloads_before = st["widgetReloads"]
+    id_a = str(uuid.uuid4()).upper()
+    atomic_write(events_file, json.dumps([
+        {
+            "id": id_a,
+            "title": "Existing Event",
+            "symbol": "star.fill",
+            "start": "2026-12-01",
+            "end": "2026-12-30",
+            "style": "bar",
+            "colorHex": "#2346E8",
+        },
+        {
+            "title": "Rent",
+            "end": "2027-01-01",
+            "recurrence": "monthly",
+            "colorHex": "Spruce",
+            "style": "Fill",
+            "symbol": "banknote.fill",
+        },
+    ], indent=2))
+    st = drv.send("WAIT 500")
+    assert len(st["events"]) == 2, f"Expected 2 events after atomic rename, got {st['events']}"
+    assert st.get("notice") is None, f"Expected skipped notice cleared, got {st.get('notice')}"
+    rent = next(e for e in st["events"] if e["title"] == "Rent")
+    assert rent["colorHex"] == "#12735F", f"Expected Spruce hex, got {rent['colorHex']}"
+    assert rent["style"] == "gradient", f"Expected gradient for Fill, got {rent['style']}"
+    assert rent["repeatPhrase"] == "monthly", f"Expected monthly repeat, got {rent['repeatPhrase']}"
+    assert st["widgetReloads"] == reloads_before + 1, (
+        f"Expected exactly 1 widget reload after missing-ID write-back, got {st['widgetReloads']} vs {reloads_before}"
+    )
+    # Generated UUID must now be persisted on disk
+    with open(events_file, "r", encoding="utf-8") as f:
+        disk_data = json.load(f)
+    assert len(disk_data) == 2 and all("id" in item and uuid.UUID(item["id"]) for item in disk_data)
+    # Wait longer to verify no self-save reload loop
+    reloads_after_writeback = st["widgetReloads"]
+    st = drv.send("WAIT 600")
+    assert st["widgetReloads"] == reloads_after_writeback, (
+        f"Self-save triggered reload loop: {st['widgetReloads']} != {reloads_after_writeback}"
+    )
+    print("  PASS")
+
+    # 4. In-place overwrite, second atomic rename (proving re-attach), and app save without loop.
+    print("Test 4: in-place overwrite, chained atomic renames, and app save without loop...")
+    reloads_before = st["widgetReloads"]
+    disk_data.append({
+        "id": str(uuid.uuid4()).upper(),
+        "title": "In-Place Added",
+        "symbol": "calendar",
+        "start": "2026-12-10",
+        "end": "2026-12-28",
+        "style": "dots",
+        "colorHex": "#F27B21",
+    })
+    inplace_write(events_file, json.dumps(disk_data, indent=2))
+    st = drv.send("WAIT 450")
+    assert any(e["title"] == "In-Place Added" for e in st["events"]), f"Missed in-place write: {st['events']}"
+    assert st["widgetReloads"] == reloads_before + 1
+
+    reloads_before = st["widgetReloads"]
+    disk_data.append({
+        "id": str(uuid.uuid4()).upper(),
+        "title": "Atomic Added 1",
+        "symbol": "airplane",
+        "start": "2026-12-10",
+        "end": "2026-12-29",
+        "style": "ring",
+        "colorHex": "#6B3FA0",
+    })
+    atomic_write(events_file, json.dumps(disk_data, indent=2))
+    st = drv.send("WAIT 450")
+    assert any(e["title"] == "Atomic Added 1" for e in st["events"]), "Missed 1st atomic rename"
+    assert st["widgetReloads"] == reloads_before + 1
+
+    reloads_before = st["widgetReloads"]
+    disk_data[-1]["title"] = "Atomic Renamed 2"
+    atomic_write(events_file, json.dumps(disk_data, indent=2))
+    st = drv.send("WAIT 450")
+    assert any(e["title"] == "Atomic Renamed 2" for e in st["events"]), "Missed 2nd atomic rename (re-attach failed)"
+    assert st["widgetReloads"] == reloads_before + 1
+
+    # App-initiated save must NOT loop
+    reloads_before = st["widgetReloads"]
+    drv.send("EDIT 0 App Edited Title")
+    st = drv.send("SAVE")
+    assert st["widgetReloads"] == reloads_before + 1
+    st = drv.send("WAIT 600")
+    assert st["widgetReloads"] == reloads_before + 1, "App save triggered a reload loop!"
+    print("  PASS")
+
+    # 5. 3-way merge without losing unsaved in-app edits.
+    print("Test 5: 3-way merge preserves unsaved in-app edits alongside outside changes...")
+    with open(events_file, "r", encoding="utf-8") as f:
+        disk_before_merge = json.load(f)
+    # User starts editing event 0 in-app (stays unsaved during 1.2s debounce).
+    st = drv.send("EDIT 0 Unsaved Local Title")
+    assert st["unsaved"] is True
+    # Outside tool edits event 1 and adds a new event via atomic rename.
+    disk_before_merge[1]["title"] = "Rent Edited Outside"
+    disk_before_merge.append({
+        "id": str(uuid.uuid4()).upper(),
+        "title": "Outside Flight",
+        "symbol": "airplane",
+        "start": "2026-12-15",
+        "end": "2026-12-23",
+        "style": "bar",
+        "colorHex": "#12735F",
+    })
+    atomic_write(events_file, json.dumps(disk_before_merge, indent=2))
+    # Wait for watcher (debounce 150ms), still before 1.2s app save debounce finishes.
+    st = drv.send("WAIT 400")
+    titles = [e["title"] for e in st["events"]]
+    assert "Unsaved Local Title" in titles, f"Lost unsaved local edit! titles={titles}"
+    assert "Rent Edited Outside" in titles, f"Lost outside edit on untouched event! titles={titles}"
+    assert "Outside Flight" in titles, f"Lost outside added event! titles={titles}"
+    # Wait for debounced save to flush merged state to disk.
+    st = drv.send("WAIT 1200")
+    assert st["unsaved"] is False, "Expected debounced save to finish"
+    with open(events_file, "r", encoding="utf-8") as f:
+        disk_titles = [e["title"] for e in json.load(f)]
+    assert "Unsaved Local Title" in disk_titles
+    assert "Rent Edited Outside" in disk_titles
+    assert "Outside Flight" in disk_titles
+    print("  PASS")
+
+    # 6. dayslats://add valid URLs.
+    print("Test 6: dayslats://add valid URLs (selects, saves, reloads widgets)...")
+    reloads_before = st["widgetReloads"]
+    st = drv.send(
+        "URL dayslats://add?title=Flight+to+Lisbon&date=2026-12-23&start=2026-12-01"
+        "&repeat=yearly&colour=Spruce&symbol=airplane&style=gradient"
+    )
+    assert st.get("notice") is None, f"Unexpected notice: {st.get('notice')}"
+    assert st["unsaved"] is False, "URL add should save immediately"
+    assert st["widgetReloads"] == reloads_before + 1
+    lisbon = next(e for e in st["events"] if e["title"] == "Flight to Lisbon")
+    assert st["selection"] == lisbon["id"], "Newly added event must be selected"
+    assert lisbon["colorHex"] == "#12735F"
+    assert lisbon["symbol"] == "airplane"
+    assert lisbon["style"] == "gradient"
+    assert lisbon["repeatPhrase"] == "yearly"
+
+    # Unencoded #hex and display style name "Dial"
+    st = drv.send("URL dayslats://add?title=Hex%20Test&date=2026-12-25&colour=#F27B21&symbol=sparkles&style=Dial")
+    hex_ev = next(e for e in st["events"] if e["title"] == "Hex Test")
+    assert hex_ev["colorHex"] == "#F27B21"
+    assert hex_ev["style"] == "ring"
+    assert st["selection"] == hex_ev["id"]
+
+    # Encoded %2B preserved while + becomes space
+    st = drv.send("URL dayslats://add?title=C%2B%2B+Exam&date=2026-12-28&colour=%23D43A8C&repeat=weekly")
+    cpp_ev = next(e for e in st["events"] if e["title"] == "C++ Exam")
+    assert cpp_ev["colorHex"] == "#D43A8C"
+    assert cpp_ev["repeatPhrase"] == "weekly"
+    print("  PASS")
+
+    # 7. dayslats://add invalid URLs reject cleanly and show problem.
+    print("Test 7: dayslats://add invalid URLs report problem without adding garbage...")
+    count_before = len(st["events"])
+    bad_urls = [
+        "dayslats://add?date=2026-12-23",
+        "dayslats://add?title=No+Date",
+        "dayslats://add?title=Bad+Date&date=2026-02-30",
+        "dayslats://add?title=Backwards&start=2026-12-30&date=2026-12-23",
+        "dayslats://add?title=Bad+Repeat&date=2026-12-23&repeat=hourly",
+        "dayslats://add?title=Bad+Colour&date=2026-12-23&colour=octarine",
+        "dayslats://add?title=Bad+Symbol&date=2026-12-23&symbol=definitely.not.an.sf.symbol",
+        "dayslats://add?title=Bad+Style&date=2026-12-23&style=neon",
+    ]
+    for url in bad_urls:
+        st = drv.send(f"URL {url}")
+        assert len(st["events"]) == count_before, f"Bad URL added an event: {url}"
+        assert st.get("notice") and st["notice"].startswith("invalidLink:"), (
+            f"Expected invalidLink notice for {url}, got {st.get('notice')}"
+        )
+    print("  PASS")
+
+    # 8. Existing dayslats://event/<id> link still selects event.
+    print("Test 8: dayslats://event/<id> selection still works...")
+    target_id = st["events"][0]["id"]
+    st = drv.send(f"URL dayslats://event/{target_id}")
+    assert st["selection"] == target_id
+    print("  PASS")
+
+    # 9. Outside edit with broken JSON keeps current list and reports once; fixing clears notice.
+    print("Test 9: broken outside JSON keeps events and recovers when fixed...")
+    count_before = len(st["events"])
+    atomic_write(events_file, "{not valid json")
+    st = drv.send("WAIT 600")
+    assert len(st["events"]) == count_before, "Broken outside edit wiped in-memory events!"
+    assert st.get("notice") == "unreadableUpdate", f"Expected unreadableUpdate, got {st.get('notice')}"
+    # Fix file with fractional-second ISO-8601 and recurrence omitting `every`.
+    fixed_id = str(uuid.uuid4()).upper()
+    atomic_write(events_file, json.dumps([
+        {
+            "id": fixed_id,
+            "title": "Recovered Sprint",
+            "end": "2026-12-24T00:00:00.000Z",
+            "recurrence": {"unit": "week"},
+        }
+    ], indent=2))
+    st = drv.send("WAIT 500")
+    assert st.get("notice") is None, f"Expected unreadableUpdate cleared, got {st.get('notice')}"
+    assert len(st["events"]) == 1 and st["events"][0]["title"] == "Recovered Sprint"
+    assert st["events"][0]["repeatPhrase"] == "weekly"
+    print("  PASS")
+
+    # 10. Local delete + outside add merge preserves both.
+    print("Test 10: local delete + outside add merge preserves both...")
+    st = drv.send("DELETE_LOCAL 0")
+    assert st["unsaved"] is True and len(st["events"]) == 0
+    added_id = str(uuid.uuid4()).upper()
+    atomic_write(events_file, json.dumps([
+        {"id": fixed_id, "title": "Recovered Sprint", "end": "2026-12-24"},
+        {"id": added_id, "title": "Outside Addition", "end": "2026-12-30"},
+    ], indent=2))
+    st = drv.send("WAIT 400")
+    assert [e["title"] for e in st["events"]] == ["Outside Addition"], f"Unexpected merge result: {st['events']}"
+    st = drv.send("WAIT 1200")
+    assert st["unsaved"] is False
+    with open(events_file, "r", encoding="utf-8") as f:
+        assert [e["title"] for e in json.load(f)] == ["Outside Addition"]
+    print("  PASS")
+
+    check_no_focus_stolen("during-end")
+finally:
+    drv.close()
+
+# 11. Never rewrite file just because it was read (when all IDs are present).
+print("Test 11: clean file with IDs is never rewritten on read...")
+clean_file = os.path.join(tmpdir, "clean.json")
+clean_text = json.dumps([
+    {
+        "id": str(uuid.uuid4()).upper(),
+        "title": "Untouched",
+        "end": "2026-12-31",
+    }
+], indent=2)
+atomic_write(clean_file, clean_text)
+mtime_before = os.stat(clean_file).st_mtime_ns
+drv2 = Driver(clean_file)
+try:
+    drv2.send("WAIT 400")
+finally:
+    drv2.close()
+assert os.stat(clean_file).st_mtime_ns == mtime_before, "Clean file mtime changed on read!"
+with open(clean_file, "r", encoding="utf-8") as f:
+    assert f.read() == clean_text, "Clean file content changed on read!"
+print("  PASS")
+
+check_no_focus_stolen("after")
+print("All outside-edits tests passed.")
+PY

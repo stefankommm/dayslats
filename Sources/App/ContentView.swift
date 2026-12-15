@@ -18,8 +18,8 @@ struct ContentView: View {
         HStack(spacing: 0) {
             if !model.sidebarHidden {
                 Sidebar(width: Sidebar.width(sidebarWidth, inWindow: window.size.width)) { edge in
-                    // The demo mode leaves the real preferences alone.
-                    guard !Snapshot.isDemo else { return }
+                    // Demo and alternate-file runs leave the real preferences alone.
+                    guard !Snapshot.isolatesPreferences else { return }
                     // The sidebar is on the right where the language reads right to left.
                     sidebarWidth = Sidebar.clamped(direction == .rightToLeft ? window.size.width - edge : edge)
                 }
@@ -35,9 +35,12 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: .textBackgroundColor))
-            // Stays for as long as changes are not reaching the disk.
+            // Quiet problem banners along the foot of the window.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let trouble = model.notSaving { SavingWarning(trouble: trouble) }
+                VStack(spacing: 0) {
+                    if let notice = model.notice { NoticeBanner(notice: notice) }
+                    if let trouble = model.notSaving { SavingWarning(trouble: trouble) }
+                }
             }
         }
         }
@@ -109,6 +112,60 @@ struct ContentView: View {
     }
 }
 
+/// A quiet, dismissible strip along the foot of the window for problems with an
+/// outside edit, a skipped entry in `events.json`, or a bad `dayslats://add` link.
+struct NoticeBanner: View {
+    @EnvironmentObject private var model: AppModel
+    let notice: AppModel.Notice
+
+    var body: some View {
+        ProblemStrip(title: title, detail: detail) {
+            if showsFile {
+                DockButton(label: String(localized: "Show in Finder")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([EventStore.fileURL])
+                }
+            }
+            DockButton(label: String(localized: "Dismiss")) {
+                model.notice = nil
+            }
+        }
+    }
+
+    private var showsFile: Bool {
+        switch notice {
+        case .skippedEvents, .unreadableUpdate: return true
+        case .invalidLink: return false
+        }
+    }
+
+    private var title: String {
+        switch notice {
+        case .skippedEvents(let count):
+            return Counted.text(
+                "notice.skipped.title", count,
+                one: "%lld event could not be read",
+                other: "%lld events could not be read")
+        case .invalidLink:
+            return String(localized: "Could not add event from link")
+        case .unreadableUpdate:
+            return String(localized: "The updated events file could not be read")
+        }
+    }
+
+    private var detail: String {
+        switch notice {
+        case .skippedEvents(let count):
+            return count == 1
+                ? String(localized: "It was skipped so the rest of your list could load. Check events.json if you edited it outside Dayslats.")
+                : String(localized: "They were skipped so the rest of your list could load. Check events.json if you edited it outside Dayslats.")
+        case .invalidLink(let reason):
+            return reason
+        case .unreadableUpdate:
+            return String(localized: "Dayslats kept your current list open. Fix events.json or save a change here to replace it.")
+        }
+    }
+}
+
 /// A strip along the foot of the window for as long as changes are not being
 /// saved. The alert says it once; this is what is left when the alert is gone.
 struct SavingWarning: View {
@@ -116,20 +173,7 @@ struct SavingWarning: View {
     let trouble: AppModel.NotSaving
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.orange)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Changes are not being saved")
-                    .font(Face.title(12))
-                Text(reason)
-                    .font(Face.text(11.5))
-                    .foregroundStyle(Color.quiet)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
+        ProblemStrip(title: String(localized: "Changes are not being saved"), detail: reason) {
             DockButton(label: String(localized: "Show in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([EventStore.fileURL])
             }
@@ -138,14 +182,6 @@ struct SavingWarning: View {
                     .help("Try again to keep a copy of the file, so that saving can start")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
-        .background(Color.orange.opacity(0.14))
-        .background(Color(nsColor: .textBackgroundColor))
-        .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1) }
-        .contrastEdge(Rectangle())
-        .accessibilityElement(children: .contain)
     }
 
     private var reason: String {
@@ -155,6 +191,40 @@ struct SavingWarning: View {
         case .failed:
             return String(localized: "Dayslats tries again when you next change something or leave the app.")
         }
+    }
+}
+
+/// Shared visual frame for the problem banners along the foot of the studio.
+private struct ProblemStrip<Actions: View>: View {
+    let title: String
+    let detail: String
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(Face.title(12))
+                Text(detail)
+                    .font(Face.text(11.5))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            actions()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(Color.orange.opacity(0.14))
+        .background(Color(nsColor: .textBackgroundColor))
+        .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1) }
+        .contrastEdge(Rectangle())
+        .accessibilityElement(children: .contain)
     }
 }
 

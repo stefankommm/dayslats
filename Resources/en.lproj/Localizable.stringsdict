@@ -258,5 +258,21 @@
 			<string>%lldd ago</string>
 		</dict>
 	</dict>
+	<key>notice.skipped.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld event could not be read</string>
+			<key>other</key>
+			<string>%lld events could not be read</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

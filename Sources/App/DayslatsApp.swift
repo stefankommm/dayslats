@@ -6,6 +6,7 @@ final class AppModel: ObservableObject {
     @Published var events: [CountdownEvent] {
         didSet {
             guard events != oldValue else { return }
+            guard !isApplyingExternalUpdate else { return }
             history.record(from: oldValue, to: events)
             guard !Snapshot.isDemo else { return }
             scheduleSave()
@@ -14,7 +15,7 @@ final class AppModel: ObservableObject {
     @Published var selection: CountdownEvent.ID? {
         didSet {
             // Kept for the next launch, which opens on the same event.
-            guard selection != oldValue, !Snapshot.isDemo else { return }
+            guard selection != oldValue, !Snapshot.isolatesPreferences else { return }
             UserDefaults.standard.set(selection?.uuidString, forKey: Self.selectionKey)
         }
     }
@@ -47,6 +48,8 @@ final class AppModel: ObservableObject {
     /// Something went wrong with the events file that the user should hear
     /// of: shown once, as an alert.
     @Published var problem: StoreProblem?
+    /// A quiet, dismissible problem strip along the foot of the window.
+    @Published var notice: Notice?
     /// Set for as long as changes are not reaching the disk, and shown in the
     /// window all that time: an alert, once dismissed, is forgotten.
     @Published private(set) var notSaving: NotSaving?
@@ -55,6 +58,15 @@ final class AppModel: ObservableObject {
         /// The file could not be read. A copy was put next to it, unless that failed too.
         case unreadable(copy: URL?)
         case notSaved(String)
+    }
+
+    enum Notice: Equatable {
+        /// One or more entries in events.json could not be decoded and were skipped.
+        case skippedEvents(count: Int)
+        /// A `dayslats://add` link had missing or invalid parameters.
+        case invalidLink(String)
+        /// An outside edit left events.json unreadable while the app was running.
+        case unreadableUpdate
     }
 
     enum NotSaving: Equatable {
@@ -86,12 +98,31 @@ final class AppModel: ObservableObject {
     /// True from a failed write until one works: the failure is said once.
     private var saveFailed = false
 
+    /// Events as of the last disk read or save, used as the 3-way merge base
+    /// when an outside edit arrives while in-app edits are unsaved.
+    private var lastSyncedEvents: [CountdownEvent] = []
+    /// Raw file bytes last read from or written to disk, so the watcher ignores
+    /// our own saves and duplicate notifications.
+    private var lastSeenFileData: Data?
+    /// Raw file bytes for which a skipped-events banner has already been shown.
+    private var lastReportedSkippedData: Data?
+    /// True while applying a disk merge to `events`, so `didSet` neither records
+    /// a spurious Undo step nor schedules a write-back.
+    private var isApplyingExternalUpdate = false
+    private var fileWatcher: FileWatcher?
+    private var pendingExternalRetry: DispatchWorkItem?
+    /// Count of widget timeline reloads triggered by this model (checked by tests).
+    private(set) var widgetReloadCount = 0
+    /// True while changes wait to be written to disk.
+    var hasUnsavedChanges: Bool { unsaved }
+
     private var timer: Timer?
     private var placementWatch: Timer?
 
     init() {
         var loaded: [CountdownEvent] = []
         var found: StoreProblem?
+        var initialNotice: Notice?
         if Snapshot.isDemo {
             loaded = Snapshot.demoEvents
             if Snapshot.showsProblem {
@@ -101,11 +132,22 @@ final class AppModel: ObservableObject {
             }
         } else {
             do {
-                if let stored = try EventStore.read() {
-                    loaded = stored
+                if let (result, data) = try EventStore.readDetailed() {
+                    loaded = result.events
+                    lastSyncedEvents = result.events
+                    lastSeenFileData = data
+                    if result.skipped > 0 {
+                        initialNotice = .skippedEvents(count: result.skipped)
+                        lastReportedSkippedData = data
+                    }
+                    // Write back only to fill missing IDs (and never drop skipped entries on read).
+                    if result.filledMissingIDs && result.skipped == 0 {
+                        unsaved = true
+                    }
                 } else {
                     // No file yet: the first launch.
                     loaded = [EventStore.sample]
+                    lastSyncedEvents = []
                     unsaved = true
                 }
             } catch {
@@ -119,39 +161,64 @@ final class AppModel: ObservableObject {
         }
         events = loaded
         problem = found
+        notice = initialNotice
         if !canSave { notSaving = .fileKept }
         let sorted = EventStore.sorted(loaded, at: Date())
         // The event that was open last time, if it is still there.
-        let last = Snapshot.isDemo ? nil : UserDefaults.standard.string(forKey: Self.selectionKey)
+        let last = Snapshot.isolatesPreferences ? nil : UserDefaults.standard.string(forKey: Self.selectionKey)
             .flatMap { id in sorted.first { $0.id.uuidString == id } }
         selection = (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil }
             ?? last ?? sorted.first)?.id
         newEventWaitingForWindow = Snapshot.opensNew
-        let center = NotificationCenter.default
-        center.addObserver(
-            forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.syncClock() }
-        center.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.saveNow() }
-        center.addObserver(
-            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.saveNow() }
-        // Coming back to the app, say after dragging a widget out or after sleep.
-        center.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.refresh() }
-        refreshPlacements()
-        restartWidgetsAfterUpdate()
-        Preferences.shared.applyAtLaunch()
-        Snapshot.scheduleIfRequested()
+        if !Snapshot.isHeadlessTest {
+            let center = NotificationCenter.default
+            center.addObserver(
+                forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
+            ) { [weak self] _ in self?.syncClock() }
+            center.addObserver(
+                forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+            ) { [weak self] _ in self?.saveNow() }
+            center.addObserver(
+                forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in self?.saveNow() }
+            // Coming back to the app, say after dragging a widget out or after sleep.
+            center.addObserver(
+                forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in self?.refresh() }
+            refreshPlacements()
+            restartWidgetsAfterUpdate()
+            Preferences.shared.applyAtLaunch()
+            Snapshot.scheduleIfRequested()
+        }
+        if !Snapshot.isDemo {
+            let watcher = FileWatcher(url: EventStore.fileURL) { [weak self] in
+                self?.handleExternalFileChange(allowRetry: true)
+            }
+            watcher.start()
+            fileWatcher = watcher
+        }
         if unsaved {
-            // The first launch's sample event.
+            // The first launch's sample event, or generated UUIDs for events missing ids.
             saveNow()
         } else if !Snapshot.isDemo, !loaded.isEmpty {
             // A widget that last found no events is not asking again by itself.
-            WidgetCenter.shared.reloadAllTimelines()
+            reloadWidgets()
         }
+        if let initialURL = Snapshot.initialURL {
+            open(initialURL)
+        }
+    }
+
+    deinit {
+        pendingSave?.cancel()
+        pendingExternalRetry?.cancel()
+        fileWatcher?.stop()
+    }
+
+    private func reloadWidgets() {
+        widgetReloadCount += 1
+        guard !Snapshot.isolatesPreferences else { return }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Replacing the app leaves the old copy's widget process running, and the
@@ -160,7 +227,7 @@ final class AppModel: ObservableObject {
     /// or resized stays blank. So the first launch of a new copy stops the old
     /// process; the system starts the new one when it next needs a widget.
     private func restartWidgetsAfterUpdate() {
-        guard !Snapshot.isDemo, let executable = Bundle.main.executableURL,
+        guard !Snapshot.isolatesPreferences, let executable = Bundle.main.executableURL,
               let modified = try? executable.resourceValues(forKeys: [.contentModificationDateKey])
                   .contentModificationDate
         else { return }
@@ -226,10 +293,11 @@ final class AppModel: ObservableObject {
 
     /// Asks WidgetKit which slot widgets the user has placed.
     func refreshPlacements() {
-        if Snapshot.isDemo {
+        if Snapshot.isDemo || Snapshot.path != nil {
             placedSlots = Snapshot.placedSlots
             return
         }
+        guard !Snapshot.isHeadlessTest, !EventStore.usesCustomFile else { return }
         WidgetCenter.shared.getCurrentConfigurations { [weak self] result in
             // On a failed query, keep what was known rather than forget placed widgets.
             guard let kinds = (try? result.get())?.map(\.kind) else { return }
@@ -273,22 +341,128 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
-    private func saveNow() {
+    func saveNow() {
         pendingSave?.cancel()
         pendingSave = nil
         guard unsaved, canSave else { return }
-        if let error = EventStore.save(events) {
+        switch EventStore.saveReturningData(events) {
+        case .failure(let error):
             // `unsaved` stays set, so the next change, leaving the app or
             // quitting it tries again. Said once, not after every try.
             if !saveFailed { problem = .notSaved(error.localizedDescription) }
             saveFailed = true
             notSaving = .failed
             return
+        case .success(let data):
+            lastSeenFileData = data
+            lastSyncedEvents = events
+            fileWatcher?.refreshFileWatch()
+            saveFailed = false
+            notSaving = nil
+            unsaved = false
+            reloadWidgets()
         }
-        saveFailed = false
-        notSaving = nil
-        unsaved = false
-        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Reads outside changes to `events.json` and merges them into the model.
+    ///
+    /// Merge rule: outside changes win for every event the app has not touched
+    /// since the last save; unsaved in-app edits (additions, changes or
+    /// deletions) win for events the app has touched.
+    func handleExternalFileChange(allowRetry: Bool) {
+        guard !Snapshot.isDemo else { return }
+        pendingExternalRetry?.cancel()
+        pendingExternalRetry = nil
+
+        let rawData: Data
+        do {
+            rawData = try Data(contentsOf: EventStore.fileURL)
+        } catch {
+            return
+        }
+
+        // Ignore our own saves and duplicate/metadata-only watcher notifications.
+        if rawData == lastSeenFileData { return }
+
+        let result: EventStore.ReadResult
+        do {
+            result = try EventStore.decode(rawData)
+        } catch {
+            // An outside writer may have truncated the file and not finished writing yet.
+            if allowRetry {
+                let work = DispatchWorkItem { [weak self] in
+                    self?.handleExternalFileChange(allowRetry: false)
+                }
+                pendingExternalRetry = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+                return
+            }
+            lastSeenFileData = rawData
+            if notice != .unreadableUpdate { notice = .unreadableUpdate }
+            return
+        }
+
+        lastSeenFileData = rawData
+
+        if notSaving == .fileKept {
+            canSave = true
+            notSaving = nil
+            if case .unreadable = problem { problem = nil }
+        }
+
+        if result.skipped > 0 {
+            if lastReportedSkippedData != rawData {
+                lastReportedSkippedData = rawData
+                notice = .skippedEvents(count: result.skipped)
+            }
+        } else {
+            lastReportedSkippedData = nil
+            if case .skippedEvents = notice { notice = nil }
+            if case .unreadableUpdate = notice { notice = nil }
+        }
+
+        let hadUnsavedLocalEdits = unsaved
+        let previousEvents = events
+        let merged = hadUnsavedLocalEdits
+            ? EventStore.merge(base: lastSyncedEvents, local: events, disk: result.events)
+            : result.events
+        lastSyncedEvents = result.events
+
+        if merged != previousEvents {
+            isApplyingExternalUpdate = true
+            withAnimation(Motion.settle) {
+                events = merged
+                reconcileSelection(previous: previousEvents, current: merged)
+            }
+            isApplyingExternalUpdate = false
+            if let id = pendingDelete, !merged.contains(where: { $0.id == id }) {
+                pendingDelete = nil
+            }
+            if !hadUnsavedLocalEdits {
+                history.forget()
+            }
+        }
+
+        if hadUnsavedLocalEdits {
+            // Pending debounced save will persist the merged list. Reload widgets
+            // now so the outside change already on disk shows up right away.
+            reloadWidgets()
+        } else if result.filledMissingIDs && result.skipped == 0 {
+            unsaved = true
+            saveNow()
+        } else {
+            reloadWidgets()
+        }
+    }
+
+    private func reconcileSelection(previous: [CountdownEvent], current: [CountdownEvent]) {
+        if let id = selection, current.contains(where: { $0.id == id }) { return }
+        let oldIDs = Set(previous.map(\.id))
+        if let added = current.first(where: { !oldIDs.contains($0.id) }) {
+            selection = added.id
+        } else {
+            selection = sortedEvents.first?.id
+        }
     }
 
     /// Tries again to copy aside an events file that could be neither read
@@ -302,11 +476,24 @@ final class AppModel: ObservableObject {
     func retryKeepingFile() {
         guard notSaving == .fileKept else { return }
         // Nil both for a file that still cannot be read and for none at all.
-        if let stored = try? EventStore.read() {
+        if let (result, data) = try? EventStore.readDetailed() {
+            let stored = result.events
+            lastSeenFileData = data
+            lastSyncedEvents = stored
+            if result.skipped > 0 {
+                lastReportedSkippedData = data
+                notice = .skippedEvents(count: result.skipped)
+            } else {
+                lastReportedSkippedData = nil
+                if case .skippedEvents = notice { notice = nil }
+                if case .unreadableUpdate = notice { notice = nil }
+            }
+            isApplyingExternalUpdate = true
             withAnimation(Motion.settle) {
                 events = stored
                 if !stored.contains(where: { $0.id == selection }) { selection = sortedEvents.first?.id }
             }
+            isApplyingExternalUpdate = false
             pendingDelete = nil
             // Undo would put back the list the window had, over the file's.
             history.forget()
@@ -314,7 +501,12 @@ final class AppModel: ObservableObject {
             unsaved = false
             canSave = true
             notSaving = nil
-            WidgetCenter.shared.reloadAllTimelines()
+            if result.filledMissingIDs && result.skipped == 0 {
+                unsaved = true
+                saveNow()
+            } else {
+                reloadWidgets()
+            }
             return
         }
         if FileManager.default.fileExists(atPath: EventStore.fileURL.path),
@@ -380,15 +572,52 @@ final class AppModel: ObservableObject {
         requestDelete(id)
     }
 
-    /// A click on a widget arrives as `dayslats://event/<id>`: show that
-    /// event. A New Event sheet or a delete dialog that is up would cover it,
-    /// and is about something else, so it is put away first.
+    /// Handles `dayslats://event/<id>` (widget clicks) and
+    /// `dayslats://add?title=…&date=YYYY-MM-DD…` (adding a countdown from a
+    /// script or agent). Never activates the app, so `open -g` keeps focus where
+    /// the user is working.
     func open(_ link: URL) {
+        if AddLink.isAddURL(link) {
+            openAddLink(link)
+            return
+        }
         guard let id = CountdownEvent.id(from: link), events.contains(where: { $0.id == id }) else { return }
         draft = nil
         pendingDelete = nil
         select(id)
         sidebarFocusRequests += 1
+    }
+
+    @discardableResult
+    func openAddLink(_ link: URL) -> Bool {
+        let used = Set(events.map { $0.colorHex.uppercased() })
+        let palette = Stock.all.map(\.hex)
+        let defaultColor = palette.first { !used.contains($0) } ?? palette[events.count % palette.count]
+        let outcome = AddLink.parse(
+            link,
+            defaultColorHex: defaultColor,
+            defaultStyle: Preferences.shared.newEventStyle,
+            validSymbol: { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil },
+            now: Date()
+        )
+        switch outcome {
+        case .invalid(let message):
+            notice = .invalidLink(message)
+            return false
+        case .event(let event):
+            draft = nil
+            pendingDelete = nil
+            if case .invalidLink = notice { notice = nil }
+            withAnimation(Motion.settle) {
+                events.append(event)
+                selection = event.id
+            }
+            sidebarFocusRequests += 1
+            if !Snapshot.isDemo {
+                saveNow()
+            }
+            return true
+        }
     }
 
     func select(_ id: CountdownEvent.ID?) {
@@ -513,6 +742,16 @@ final class AppModel: ObservableObject {
 }
 
 @main
+struct DayslatsEntryPoint {
+    static func main() {
+        if Snapshot.isHeadlessTest {
+            HeadlessTest.run()
+            return
+        }
+        DayslatsApp.main()
+    }
+}
+
 struct DayslatsApp: App {
     @StateObject private var model = AppModel()
 
@@ -630,7 +869,25 @@ struct EventCommands: Commands {
 /// popover is a window of its own: add `--screen` to take the picture off the
 /// screen, with the popover in it. Nothing is saved in either mode.
 enum Snapshot {
-    static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
+    /// `--headless-test` runs `AppModel` on `RunLoop.main` with no window or
+    /// Dock presence, for automated tests against a temporary events file.
+    static let isHeadlessTest = CommandLine.arguments.contains("--headless-test")
+
+    /// `--from-file` lets `--snapshot` render a real temporary events file
+    /// (requires `DAYSLATS_EVENTS_FILE` or `DAYSLATS_EVENTS`).
+    static let usesEventsFile = CommandLine.arguments.contains("--from-file") && EventStore.usesCustomFile
+
+    static let isDemo = (!usesEventsFile && path != nil) || CommandLine.arguments.contains("--demo")
+
+    /// True when the run must not touch real UserDefaults or the installed widget process.
+    static let isolatesPreferences = isDemo || isHeadlessTest || EventStore.usesCustomFile
+
+    /// `--open-url=<dayslats://...>` delivers a URL right after launch, for
+    /// picturing or testing URL handling without invoking `open`.
+    static let initialURL: URL? = {
+        CommandLine.arguments.first { $0.hasPrefix("--open-url=") }
+            .flatMap { URL(string: String($0.dropFirst(11))) }
+    }()
 
     /// `--calendar` opens the end date's calendar, to picture it.
     static let opensCalendar = isDemo && CommandLine.arguments.contains("--calendar")
@@ -815,7 +1072,7 @@ enum Snapshot {
     }
 
     static func scheduleIfRequested() {
-        if isDemo, CommandLine.arguments.contains("--dark") {
+        if (isDemo || path != nil), CommandLine.arguments.contains("--dark") {
             DispatchQueue.main.async { NSApp.appearance = NSAppearance(named: .darkAqua) }
         }
         guard let path else { return }
@@ -830,6 +1087,162 @@ enum Snapshot {
             try? picture.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: path))
             exit(0)
+        }
+    }
+}
+
+/// Headless, windowless test driver (`--headless-test`). Requires
+/// `DAYSLATS_EVENTS_FILE` (or `DAYSLATS_EVENTS`) so it can never touch the
+/// user's real events file, creates no window and never takes focus.
+///
+/// Reads line commands from stdin (`STATE`, `WAIT <ms>`, `EDIT <index> <title>`,
+/// `ADD_LOCAL <title>`, `DELETE_LOCAL <index>`, `SAVE`, `URL <url>`,
+/// `DISMISS_NOTICE`, `QUIT`) and writes one JSON line per state snapshot to stdout.
+enum HeadlessTest {
+    private struct SnapshotLine: Encodable {
+        struct EventInfo: Encodable {
+            let id: String
+            let title: String
+            let symbol: String
+            let style: String
+            let colorHex: String
+            let start: String
+            let end: String
+            let slot: Int?
+            let repeatPhrase: String?
+        }
+        let tag: String
+        let events: [EventInfo]
+        let selection: String?
+        let notice: String?
+        let unsaved: Bool
+        let widgetReloads: Int
+    }
+
+    static func run() {
+        guard EventStore.usesCustomFile else {
+            FileHandle.standardError.write(
+                Data("error: --headless-test requires DAYSLATS_EVENTS_FILE to be set\n".utf8))
+            exit(2)
+        }
+        // Keep stderr/stdout unbuffered for line-by-line test scripts.
+        setbuf(stdout, nil)
+        let model = AppModel()
+        emit(tag: "READY", model: model)
+
+        let reader = Thread {
+            while let line = readLine(strippingNewline: true) {
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty { continue }
+                let done = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async {
+                    handle(command: trimmed, model: model) {
+                        done.signal()
+                    }
+                }
+                done.wait()
+            }
+            DispatchQueue.main.async {
+                model.saveNow()
+                emit(tag: "BYE", model: model)
+                exit(0)
+            }
+        }
+        reader.start()
+        RunLoop.main.run()
+    }
+
+    private static func handle(command: String, model: AppModel, done: @escaping () -> Void) {
+        if command == "STATE" {
+            emit(tag: "STATE", model: model)
+            done()
+        } else if command == "SAVE" {
+            model.saveNow()
+            emit(tag: "SAVED", model: model)
+            done()
+        } else if command == "DISMISS_NOTICE" {
+            model.notice = nil
+            emit(tag: "DISMISSED", model: model)
+            done()
+        } else if command == "QUIT" {
+            emit(tag: "BYE", model: model)
+            exit(0)
+        } else if command.hasPrefix("WAIT ") {
+            let ms = Int(command.dropFirst(5).trimmingCharacters(in: .whitespaces)) ?? 200
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) {
+                emit(tag: "STATE", model: model)
+                done()
+            }
+        } else if command.hasPrefix("EDIT ") {
+            let rest = command.dropFirst(5)
+            let parts = rest.split(separator: " ", maxSplits: 1)
+            if parts.count == 2, let idx = Int(parts[0]), model.events.indices.contains(idx) {
+                model.events[idx].title = String(parts[1])
+            }
+            emit(tag: "EDITED", model: model)
+            done()
+        } else if command.hasPrefix("ADD_LOCAL ") {
+            var event = CountdownEvent()
+            event.title = String(command.dropFirst(10))
+            model.events.append(event)
+            model.selection = event.id
+            emit(tag: "ADDED", model: model)
+            done()
+        } else if command.hasPrefix("DELETE_LOCAL ") {
+            if let idx = Int(command.dropFirst(13).trimmingCharacters(in: .whitespaces)),
+               model.events.indices.contains(idx) {
+                model.delete(model.events[idx].id)
+            }
+            emit(tag: "DELETED", model: model)
+            done()
+        } else if command.hasPrefix("URL ") {
+            let raw = String(command.dropFirst(4))
+            if let url = URL(string: raw) {
+                model.open(url)
+            } else {
+                model.notice = .invalidLink("Malformed URL.")
+            }
+            emit(tag: "URL", model: model)
+            done()
+        } else {
+            emit(tag: "UNKNOWN", model: model)
+            done()
+        }
+    }
+
+    private static func emit(tag: String, model: AppModel) {
+        let iso = ISO8601DateFormatter()
+        let noticeText: String? = model.notice.map {
+            switch $0 {
+            case .skippedEvents(let count): return "skipped:\(count)"
+            case .invalidLink(let msg): return "invalidLink:\(msg)"
+            case .unreadableUpdate: return "unreadableUpdate"
+            }
+        }
+        let payload = SnapshotLine(
+            tag: tag,
+            events: model.events.map {
+                .init(
+                    id: $0.id.uuidString,
+                    title: $0.title,
+                    symbol: $0.symbol,
+                    style: $0.style.rawValue,
+                    colorHex: $0.colorHex,
+                    start: iso.string(from: $0.start),
+                    end: iso.string(from: $0.end),
+                    slot: $0.slot,
+                    repeatPhrase: $0.recurrence?.phrase
+                )
+            },
+            selection: model.selection?.uuidString,
+            notice: noticeText,
+            unsaved: model.hasUnsavedChanges,
+            widgetReloads: model.widgetReloadCount
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        if let data = try? encoder.encode(payload), let text = String(data: data, encoding: .utf8) {
+            print(text)
         }
     }
 }

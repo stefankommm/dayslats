@@ -22,6 +22,30 @@ enum Stock {
     ]
 
     static let ink = Color(hex: "#17171C")
+
+    /// Turns a stock colour name ("Spruce") or a 3- or 6-digit hex colour
+    /// ("#12735F", "12735F", "#0a0") into a canonical "#RRGGBB" string.
+    /// Returns nil for anything else.
+    static func resolveHex(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if let match = all.first(where: { $0.name.lowercased() == lower }) {
+            return match.hex
+        }
+        let body = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
+        guard body.count == 6 || body.count == 3 else { return nil }
+        guard body.utf8.allSatisfy({
+            ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
+                || ($0 >= UInt8(ascii: "A") && $0 <= UInt8(ascii: "F"))
+                || ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "f"))
+        }) else { return nil }
+        if body.count == 3 {
+            let expanded = body.map { "\($0)\($0)" }.joined().uppercased()
+            return "#\(expanded)"
+        }
+        return "#\(body.uppercased())"
+    }
 }
 
 enum Face {
