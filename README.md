@@ -162,9 +162,69 @@ light or dark window whatever your Mac is set to, the style a new event starts
 in, and where the events file is. **About Dayslats** has the version and the
 credits.
 
+### Adding countdowns from scripts and agents
+
+Dayslats needs no plug-in or MCP server. Scripts and coding agents can add countdowns with a URL or by editing the JSON file directly (see also [AGENTS.md](AGENTS.md)).
+
+#### With `dayslats://add`
+
+```text
+dayslats://add?title=…&date=YYYY-MM-DD[&start=YYYY-MM-DD][&repeat=weekly|monthly|yearly][&colour=#hex|name][&symbol=…][&style=…]
+```
+
+Pass `-g` to `open` so macOS launches or reaches Dayslats in the background without stealing focus, even when the app is closed. Dayslats adds the event, selects it, saves at once and reloads every desktop widget:
+
+```sh
+open -g "dayslats://add?title=Flight%20to%20Tokyo&date=2026-12-23&colour=Spruce&symbol=airplane&style=gradient"
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/url-add-dark.png">
+  <img src="docs/url-add-light.png" alt="Dayslats right after a dayslats://add link added Flight to Tokyo">
+</picture>
+
+- `title` and `date` (`YYYY-MM-DD` or ISO-8601) are required.
+- `start` defaults to today; `repeat` takes `weekly`, `monthly` or `yearly`.
+- `colour` (or `color`) takes a Dayslats colour name (`Marigold`, `Tangerine`, `Vermilion`, `Fuchsia`, `Plum`, `Cobalt`, `Spruce`, `Ink`, `Fog`) or a hex colour (`12735F` or `%2312735F`).
+- `symbol` takes any SF Symbol name (defaults to `flag.checkered`); `style` takes `bar` (`Slats`), `dots` (`Grid`), `gradient` (`Fill`), `ring` (`Dial`) or `number` (`Numeral`).
+- Invalid links add nothing and explain the problem in a banner at the foot of the window.
+
+#### By editing `events.json` directly
+
+Events live in `~/Library/Application Support/Dayslats/events.json` as a JSON array. While Dayslats is running, it watches the file and its folder (including atomic replace-by-rename), merges outside changes without losing unsaved edits in the window, and reloads widgets.
+
+```json
+{
+  "id": "550E8400-E29B-41D4-A716-446655440000",
+  "title": "Flight to Tokyo",
+  "end": "2026-12-23",
+  "start": "2026-12-01",
+  "style": "gradient",
+  "colorHex": "#12735F",
+  "symbol": "airplane",
+  "slot": 1,
+  "recurrence": { "every": 1, "unit": "year" }
+}
+```
+
+Only `title` and `end` (`YYYY-MM-DD` or ISO-8601) are required; `id` (generated and written back), `start` (today), `style` (`"bar"`), `colorHex` (`"#2346E8"` or a stock colour name) and `symbol` (`"flag.checkered"`) are optional, as are `slot` (`1`–`4`) and `recurrence` (`"weekly"|"monthly"|"yearly"` or `{"every": 1, "unit": "day"|"week"|"month"|"year"}`). A single malformed entry is skipped and reported once in a quiet banner rather than emptying the list.
+
+One-line shell example (no `osascript`, writes atomically):
+
+```sh
+python3 -c 'import json,os,uuid; p=os.path.expanduser("~/Library/Application Support/Dayslats/events.json"); os.makedirs(os.path.dirname(p),exist_ok=True); e=json.load(open(p)) if os.path.exists(p) else []; e.append({"id":str(uuid.uuid4()).upper(),"title":"Flight to Tokyo","end":"2026-12-23","symbol":"airplane","colorHex":"#12735F","style":"gradient"}); t=p+".tmp"; f=open(t,"w"); json.dump(e,f,indent=2); f.close(); os.replace(t,p)'
+```
+
 ### If Dayslats could not read your events
 
-Nothing is thrown away. Dayslats keeps the file it could not read as
+If a single entry inside `events.json` is malformed (for example after a hand edit), Dayslats skips that entry, keeps the rest of your countdowns and shows a quiet banner along the foot of the window with a **Show in Finder** button.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/skipped-banner-dark.png">
+  <img src="docs/skipped-banner-light.png" alt="Quiet banner along the foot of the window when one event in events.json could not be read">
+</picture>
+
+If the whole file cannot be read, nothing is thrown away. Dayslats keeps the file it could not read as
 `events-unreadable-…json` beside `events.json` and starts with an empty list.
 **Show in Finder**, in the alert or in Settings, takes you to the folder.
 
@@ -203,8 +263,10 @@ touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
 picture of it and quits. The flags that pick what is shown are listed in the
 `Snapshot` comment in `Sources/App/DayslatsApp.swift`. The window pictures above
 are made this way and framed with `scripts/frame-shot.swift`; the card styles
-come from `scripts/render-cards.swift`. Set `DAYSLATS_EVENTS` to a path to run
-the app on an events file other than the real one.
+come from `scripts/render-cards.swift`. Set `DAYSLATS_EVENTS_FILE` (or `DAYSLATS_EVENTS`) to a path to run
+the app on an events file other than the real one; the widget extension never
+honours it. Run `scripts/test-outside-edits.sh` to verify outside edits,
+forgiving decoding and `dayslats://add` handling against a temporary file.
 
 Every push is built on GitHub Actions, and pushing a `v*` tag publishes a
 release with `Dayslats.dmg` attached.
