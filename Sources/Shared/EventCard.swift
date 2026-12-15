@@ -1,3 +1,4 @@
+import RegexBuilder
 import SwiftUI
 import WidgetKit
 
@@ -22,11 +23,35 @@ enum Stock {
     ]
 
     static let ink = Color(hex: "#17171C")
+
+    /// Turns a stock colour name ("Spruce") or a 3- or 6-digit hex colour
+    /// ("#12735F", "12735F", "#0a0") into a canonical "#RRGGBB" string.
+    /// Returns nil for anything else.
+    static func resolveHex(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if let match = all.first(where: { $0.name.lowercased() == lower }) {
+            return match.hex
+        }
+        let body = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
+        guard body.count == 6 || body.count == 3 else { return nil }
+        guard body.utf8.allSatisfy({
+            ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
+                || ($0 >= UInt8(ascii: "A") && $0 <= UInt8(ascii: "F"))
+                || ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "f"))
+        }) else { return nil }
+        if body.count == 3 {
+            let expanded = body.map { "\($0)\($0)" }.joined().uppercased()
+            return "#\(expanded)"
+        }
+        return "#\(body.uppercased())"
+    }
 }
 
 enum Face {
     /// Tall condensed numerals: the one loud element on a card.
-    static func numeral(_ size: CGFloat) -> Font { .custom("DINCondensed-Bold", fixedSize: size) }
+    static func numeral(_ size: CGFloat) -> Font { .custom("DINCondensed-Bold", fixedSize: size).monospacedDigit() }
     static func title(_ size: CGFloat) -> Font { .custom("AvenirNext-DemiBold", fixedSize: size) }
     static func text(_ size: CGFloat) -> Font { .custom("AvenirNext-Medium", fixedSize: size) }
 }
@@ -56,6 +81,14 @@ extension Color {
             Double(value & 0xFF) / 255
         )
     }
+}
+
+extension Milestone {
+    /// Marks the day a count-up reaches a milestone, on its card and in lists:
+    /// the diamond a plan or a timeline marks one with. Nothing festive, as
+    /// not every day counted from is a happy one, such as the last outage;
+    /// the words, "100 days today", say the rest.
+    static let symbol = "diamond.fill"
 }
 
 extension String {
@@ -101,15 +134,45 @@ extension CountdownEvent {
 
     /// The event as one spoken sentence: "Rent, 18 days left, 42 percent
     /// gone, repeats monthly". "Gone" as the cards say it: "done" is the
-    /// word for an event on its end day.
+    /// word for an event on its end day. A stretch of the calendar with no
+    /// name of its own is said the way it would be in talk: "17 days left of
+    /// 2026, 95 percent gone". A count-up says where it is going: "New job,
+    /// 128 days since, 200 days on 24 February".
     func spoken(at now: Date) -> String {
         let h = headline(at: now)
-        var parts = [displayTitle, h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"]
-        if !isOver(at: now) {
+        let count = h.unit.isEmpty ? h.value : "\(h.value) \(h.unit)"
+        var parts = [displayTitle, count]
+        if let period, !hasOwnTitle { parts = [String(localized: "\(count) of \(period.phrase(for: start))")] }
+        if isCountUp {
+            let climb = climb(at: now)
+            if let best = bestRun {
+                parts.append(climb.days > best
+                    ? String(localized: "Best run yet")
+                    : String(localized: "Best: \(Counted.days(best))"))
+            }
+            let next = climb.next
+            let day = next.date.formatted(.dateTime.day().month(.wide))
+            parts.append(String(localized: "\(next.label) on \(day)"))
+        } else if !isOver(at: now) {
             parts.append(String(localized: "\(Int((shownProgress(at: now) * 100).rounded())) percent gone"))
         }
-        if let recurrence { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
+        // That the calendar starts over goes without saying.
+        if let recurrence, period == nil { parts.append(String(localized: "repeats \(recurrence.phrase)")) }
         return parts.joined(separator: ", ")
+    }
+
+    /// The days the Tally style draws a square for. For a countdown the
+    /// squares say what the number says: the days left, or the hours on the
+    /// last day, and none once it is over. A count-up has no end to count
+    /// to, so its squares are the days to its next milestone, the one the
+    /// other styles fill towards; on a milestone day, the days to the one
+    /// after.
+    func tallyCount(at now: Date) -> Int {
+        if isCountUp {
+            let climb = climb(at: now)
+            return climb.next.days - climb.days
+        }
+        return isOver(at: now) ? 0 : headline(at: now).count ?? 0
     }
 }
 
@@ -193,6 +256,146 @@ struct DotGrid: View, Animatable {
     }
 }
 
+/// One square for each day still to come: ten days left is ten squares. The
+/// squares are as large as the room allows and shrink as the count grows.
+/// Past what fits at the smallest size, a square stands for several days,
+/// and a line under them says how many: the squares never quietly disagree
+/// with the number.
+struct DayBoxes: View, Animatable {
+    let count: Int
+    /// The share of the squares on show, from 0 to 1. They come on in
+    /// reading order.
+    var shown = 1.0
+    var alignment = Alignment.bottomLeading
+    /// What the squares count towards, said under them: "Next: 200 days"
+    /// for a count-up, whose number is the days since, not the days to go.
+    var target: String? = nil
+    /// False where there is no room for a line under the squares: the
+    /// little drawing in the style picker.
+    var explains = true
+
+    var animatableData: Double {
+        get { shown }
+        set { shown = newValue }
+    }
+
+    struct Plan: Equatable {
+        var boxes = 0
+        var columns = 1
+        var side: CGFloat = 0
+        var gap: CGFloat = 2
+        /// The days one square stands for.
+        var days = 1
+    }
+
+    /// The height of the line under the squares, with the gap above it.
+    private static let captionHeight: CGFloat = 15
+
+    /// The smallest square that still reads as one.
+    static let smallest: CGFloat = 3
+
+    /// The largest squares that fit `boxes` of them in `size`, `gap` apart.
+    private static func fit(_ boxes: Int, in size: CGSize, gap: CGFloat) -> Plan {
+        var best = Plan(boxes: boxes, gap: gap)
+        for rows in 1...max(1, boxes) {
+            let tall = (size.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
+            if tall < smallest { break }
+            let columns = (boxes + rows - 1) / rows
+            let broad = (size.width - gap * CGFloat(columns - 1)) / CGFloat(columns)
+            // On whole and half points, so the edges stay sharp.
+            let side = (min(tall, broad) * 2).rounded(.down) / 2
+            if side > best.side { best = Plan(boxes: boxes, columns: columns, side: side, gap: gap) }
+        }
+        return best
+    }
+
+    static func plan(_ count: Int, in size: CGSize) -> Plan {
+        guard count > 0, size.width > 0, size.height > 0 else { return Plan() }
+        // How many of the smallest squares fit, a point apart as small ones
+        // sit: as many days as that to a square is what is needed, worked
+        // out at once rather than tried one day at a time.
+        func across(_ length: CGFloat) -> Int { max(0, Int(((length + 1) / (smallest + 1)) + 1e-9)) }
+        let room = across(size.width) * across(size.height)
+        var days = room > 0 ? max(1, (count + room - 1) / room) : count
+        while true {
+            let boxes = (count + days - 1) / days
+            var plan = fit(boxes, in: size, gap: 2)
+            // Small squares sit closer, or the gaps would outweigh them.
+            if plan.side < 6 { plan = fit(boxes, in: size, gap: 1) }
+            plan.days = days
+            if plan.side >= smallest || boxes == 1 { return plan }
+            days += 1
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let full = Self.plan(count, in: geo.size)
+            // The line under the squares takes room from them, so the plan
+            // is made again for the room that is left.
+            let noted = explains && (target != nil || full.days > 1)
+            let room = CGSize(
+                width: geo.size.width, height: max(0, geo.size.height - (noted ? Self.captionHeight : 0)))
+            let plan = noted ? Self.plan(count, in: room) : full
+            VStack(alignment: .leading, spacing: 0) {
+                squares(plan)
+                    .frame(width: room.width, height: room.height, alignment: alignment)
+                if noted { caption(plan).frame(height: Self.captionHeight, alignment: .bottomLeading) }
+            }
+        }
+    }
+
+    private func squares(_ plan: Plan) -> some View {
+        let lit = Int((Double(plan.boxes) * shown).rounded())
+        let columns = min(plan.columns, plan.boxes)
+        let rows = plan.columns > 0 ? (plan.boxes + plan.columns - 1) / plan.columns : 0
+        // One shape for all the squares, not a view for each: hundreds of
+        // days would otherwise be hundreds of views to lay out.
+        return Squares(plan: plan, lit: lit)
+            .frame(
+                width: max(0, CGFloat(columns) * (plan.side + plan.gap) - plan.gap),
+                height: max(0, CGFloat(rows) * (plan.side + plan.gap) - plan.gap))
+            .transaction(value: lit) { $0.animation = nil }
+    }
+
+    /// The first `lit` squares of the plan, in reading order.
+    private struct Squares: Shape {
+        let plan: Plan
+        let lit: Int
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            let step = plan.side + plan.gap
+            for index in 0..<max(0, min(lit, plan.boxes)) {
+                path.addRect(CGRect(
+                    x: rect.minX + CGFloat(index % plan.columns) * step,
+                    y: rect.minY + CGFloat(index / plan.columns) * step,
+                    width: plan.side, height: plan.side))
+            }
+            return path
+        }
+    }
+
+    /// "Next: 200 days", and where a square is more than a day, "■ = 2 days".
+    private func caption(_ plan: Plan) -> some View {
+        HStack(spacing: 4) {
+            if let target { Text(digits: target, size: 10.5) }
+            if target != nil, plan.days > 1 { Text(verbatim: "·") }
+            if plan.days > 1 {
+                Rectangle().frame(width: 6, height: 6)
+                Text(digits: Counted.text("tally.scale", plan.days, one: "= %lld day", other: "= %lld days"), size: 10.5)
+            }
+        }
+        .font(Face.text(10.5))
+        .lineLimit(1)
+        .opacity(0.85)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(plan.days > 1
+            ? Counted.text("tally.scale.spoken", plan.days, one: "Each square is %lld day", other: "Each square is %lld days")
+            : target ?? "")
+    }
+}
+
 // MARK: Card
 
 /// One event drawn as a card. Used by the app's preview and by the widgets.
@@ -218,6 +421,8 @@ struct EventCard: View {
         hasSurface ? AnyShapeStyle(event.onSurface) : AnyShapeStyle(.primary)
     }
     private var headlineText: Headline { event.headline(at: now) }
+    /// Asked for only where the event counts up.
+    private var climb: Climb { event.climb(at: now) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -226,6 +431,7 @@ struct EventCard: View {
             switch event.style {
             case .bar: slatsBody
             case .dots: gridBody
+            case .tally: tallyBody
             case .gradient: fillBody
             case .ring: dialBody
             case .number: numeralBody
@@ -252,6 +458,13 @@ struct EventCard: View {
                     .opacity(0.8)
                     .accessibilityLabel("Repeats \(recurrence.phrase)")
             }
+            // The day a count-up reaches a milestone.
+            if event.isCountUp, climb.reached != nil {
+                Image(systemName: Milestone.symbol)
+                    .font(.system(size: 8, weight: .bold))
+                    .opacity(0.8)
+                    .accessibilityLabel("Milestone")
+            }
             Image(systemName: event.symbol)
                 .font(.system(size: 12, weight: .bold))
                 .opacity(0.9)
@@ -263,17 +476,35 @@ struct EventCard: View {
     private var percentText: String { event.shownProgress(at: now).formatted(.percent.precision(.fractionLength(0))) }
 
     /// What the wide card has room for and the small one does not: the day
-    /// the event ends and how far along it is.
+    /// the event ends and how far along it is. A count-up has no end, so it
+    /// names its next milestone and either its date or the best run.
     private var facts: some View {
         VStack(alignment: .trailing, spacing: 1) {
-            Text(event.endLabel(at: now))
-                .font(Face.title(13))
-            Text("\(percentText) gone")
-                .font(Face.text(12))
-                .contentTransition(.numericText(value: progress))
+            if event.isCountUp {
+                let facts = countUpFacts
+                Text(digits: facts.title, size: 13).font(Face.title(13))
+                Text(digits: facts.detail, size: 12).font(Face.text(12))
+            } else {
+                Text(digits: event.endLabel(at: now), size: 13)
+                    .font(Face.title(13))
+                Text(digits: String(localized: "\(percentText) gone"), size: 12)
+                    .font(Face.text(12))
+                    .contentTransition(.numericText(value: progress))
+            }
         }
         .lineLimit(1)
         .fixedSize()
+    }
+
+    /// The dial has room for only the first line beside its number.
+    private var countUpFacts: (title: String, detail: String) {
+        let climb = climb
+        let next = String(localized: "Next: \(climb.next.label)")
+        if let best = event.bestRun {
+            if climb.days > best { return (String(localized: "Best run yet"), next) }
+            return (next, String(localized: "Best: \(Counted.days(best))"))
+        }
+        return (next, String(localized: "on \(CountdownEvent.shortDay(climb.next.date, at: now))"))
     }
 
     /// The big number. A word with a tail, "Today", is set a size down and
@@ -314,9 +545,10 @@ struct EventCard: View {
     // MARK: Styles
 
     /// One slat per day when the span is short enough, otherwise a fixed count.
+    /// For a count-up the span is the stretch to its next milestone.
     private var slatsBody: some View {
         let cap = wide ? 80 : 36
-        let count = max(1, min(cap, event.spanDays))
+        let count = max(1, min(cap, event.isCountUp ? climb.length : event.spanDays))
         return VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 68)
             SlatRow(count: count, progress: drawn, spacing: count > 50 ? 1.5 : 2)
@@ -328,6 +560,19 @@ struct EventCard: View {
         VStack(alignment: .leading, spacing: 9) {
             numeralRow(size: 56)
             DotGrid(columns: wide ? 24 : 12, rows: 3, progress: drawn)
+        }
+    }
+
+    /// One square for each day still to come, as `tallyCount(at:)` counts
+    /// them. A count-up's number is the days since, so the small card says
+    /// what its squares are counting to; the wide one has it in its facts.
+    private var tallyBody: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            numeralRow(size: 56)
+            DayBoxes(
+                count: event.tallyCount(at: now), shown: reveal,
+                target: event.isCountUp && !wide ? String(localized: "Next: \(climb.next.label)") : nil)
+                .frame(height: 34)
         }
     }
 
@@ -354,7 +599,9 @@ struct EventCard: View {
     /// The wide dial has the ring where the other wide cards have their
     /// facts. So the end date goes on the line under the number, after the
     /// unit, where a three-digit count and a date with its year do not have
-    /// to share the width, and the ring says what its percentage is of.
+    /// to share the width, and the ring says what its percentage is of. A
+    /// count-up names its next milestone there, and its ring counts the days
+    /// to it.
     private var dialBody: some View {
         HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -364,7 +611,7 @@ struct EventCard: View {
                     unit
                     if wide {
                         if !headlineText.unit.isEmpty { Text(verbatim: "·").font(Face.text(12)) }
-                        Text(event.endLabel(at: now))
+                        Text(digits: event.isCountUp ? countUpFacts.title : event.endLabel(at: now), size: 12)
                             .font(Face.title(12))
                             .lineLimit(1)
                     }
@@ -378,9 +625,35 @@ struct EventCard: View {
                     .trim(from: 0, to: max(0.001, drawn))
                     .stroke(style: StrokeStyle(lineWidth: 11, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
-                if wide {
+                if wide, event.isCountUp {
+                    let climb = climb
+                    if climb.reached != nil {
+                        // The ring is full: this is the day it was filling to.
+                        Image(systemName: Milestone.symbol)
+                            .font(.system(size: 14, weight: .bold))
+                            .opacity(0.8)
+                            .accessibilityLabel("Milestone")
+                    } else if let best = event.bestRun, climb.days > best {
+                        // "Best run yet" took the place of what is to go
+                        // beside the count: the ring says what comes next.
+                        VStack(spacing: -1) {
+                            Text("Next").font(Face.text(10.5))
+                            Text(digits: climb.next.label, size: 13).font(Face.title(13))
+                        }
+                        .lineLimit(1)
+                    } else {
+                        VStack(spacing: -1) {
+                            Text((climb.next.days - climb.days).formatted(.number.grouping(.never)))
+                                .font(Face.numeral(18))
+                                .contentTransition(.numericText(value: Double(climb.days)))
+                            Text("to go")
+                                .font(Face.text(10.5))
+                        }
+                        .lineLimit(1)
+                    }
+                } else if wide {
                     VStack(spacing: -1) {
-                        Text(percentText)
+                        Text(digits: percentText, size: 15)
                             .font(Face.title(15))
                             .contentTransition(.numericText(value: progress))
                         Text("gone")
@@ -436,10 +709,17 @@ struct EventStrip: View {
                         .opacity(0.7)
                         .accessibilityLabel("Repeats \(recurrence.phrase)")
                 }
+                if event.isCountUp, event.climb(at: now).reached != nil {
+                    Image(systemName: Milestone.symbol)
+                        .font(.system(size: 7, weight: .bold))
+                        .opacity(0.8)
+                        .accessibilityLabel("Milestone")
+                }
             }
             Spacer(minLength: 6)
             Text(h.value)
                 .font(Face.numeral(h.value.hasDescender ? 19 : 22))
+                .contentTransition(.numericText())
                 .padding(.bottom, h.value.hasDescender ? -1 : -5)
             if !h.unit.isEmpty {
                 Text(h.unit)
@@ -471,5 +751,18 @@ struct EventStrip: View {
         .clipShape(RoundedRectangle(cornerRadius: 7))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(event.spoken(at: now))
+    }
+}
+
+extension Text {
+    /// Keep the surrounding words in their inherited face. DIN's capitals
+    /// sit lower than Avenir's at the same point size.
+    init(digits string: String, size: CGFloat) {
+        var label = AttributedString(string)
+        for range in string.ranges(of: OneOrMore(.digit)) {
+            guard let run = Range(range, in: label) else { continue }
+            label[run].font = Face.numeral(size * 1.18)
+        }
+        self.init(label)
     }
 }

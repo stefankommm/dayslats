@@ -88,6 +88,8 @@ final class EventHistory {
         from old: [CountdownEvent], to new: [CountdownEvent]
     ) -> (name: String, key: String?) {
         if new.count > old.count { return (String(localized: "Add Event"), nil) }
+        // Only clearing the finished countdowns takes more than one at a time.
+        if new.count < old.count - 1 { return (String(localized: "Clear Finished"), nil) }
         if new.count < old.count { return (String(localized: "Delete Event"), nil) }
         let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let changed = new.filter { before[$0.id] != $0 }
@@ -97,8 +99,20 @@ final class EventHistory {
         }
         if was.title != now.title { return (String(localized: "Rename"), "title:\(now.id)") }
         if was.colorHex != now.colorHex { return (String(localized: "Change Colour"), "colour:\(now.id)") }
+        // Before the repeat, which counting up takes away in the same change.
+        if was.isCountUp != now.isCountUp {
+            return (now.isCountUp ? String(localized: "Count Up") : String(localized: "Count Down"), nil)
+        }
+        if was.runs != now.runs {
+            // Starting over at the limit replaces the oldest run.
+            let removed = (now.runs?.count ?? 0) < (was.runs?.count ?? 0)
+            return (removed ? String(localized: "Remove Run") : String(localized: "Start Over"), nil)
+        }
         // The count of a custom repeat is typed, a digit at a time.
         if was.recurrence != now.recurrence { return (String(localized: "Change Repeat"), "repeat:\(now.id)") }
+        if was.pinOrder != now.pinOrder {
+            return (now.pinOrder == nil ? String(localized: "Unpin from the Wall") : String(localized: "Pin to the Wall"), nil)
+        }
         if was.slot != now.slot {
             // The Event menu's own words for the two ends of it.
             if was.slot == nil { return (String(localized: "Set Up Widget"), nil) }

@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The four slot widgets at the foot of the sidebar: what each one holds, and
-/// whether its widget is out to show it. Without it a slot is only met one
-/// event at a time, in that event's own set-up steps.
+/// The slot widgets at the foot of the sidebar: what each one in use holds,
+/// and whether its widget is out to show it, then one spare slot while there
+/// is one. Without it a slot is only met one event at a time, in that event's
+/// own set-up steps.
 ///
 /// It opens and closes on its heading. Until that has been clicked it is
 /// closed while no slot is in use, so that someone with no slot widgets gets
@@ -55,19 +56,25 @@ struct WidgetShelf: View {
             }
             .buttonStyle(Springy(scale: 0.985))
             .padding(.top, 5)
-            .help(open ? "Hide the slot widgets" : "Show the four slot widgets and what each one holds")
+            .help(open ? "Hide the slot widgets" : "Show the slot widgets and what each one holds")
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(open ? Text("Expanded") : Text("Collapsed"))
             if open {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("A slot widget shows the one event you assign to it. **Next up** and **All events**, in the same widget gallery, need no slot.")
+                    Text("A slot widget shows the one event you assign to it. **Wall**, **Next up**, **All events**, **Time ahead** and **Year in slats**, in the same widget gallery, need no slot.")
                         .font(Face.text(11))
                         .foregroundStyle(Color.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 8)
                         .padding(.horizontal, 8)
                     VStack(spacing: 2) {
-                        ForEach(1...CountdownEvent.slotCount, id: \.self) { slot in
+                        // The slots in use and one spare: an empty slot is
+                        // only ever needed one at a time.
+                        let free = model.firstFreeSlot
+                        let slots = (1...CountdownEvent.slotCount).filter {
+                            $0 == free || model.occupant(of: $0) != nil
+                        }
+                        ForEach(slots, id: \.self) { slot in
                             let occupant = model.occupant(of: slot)
                             ShelfRow(
                                 slot: slot, occupant: occupant,
@@ -87,6 +94,10 @@ struct WidgetShelf: View {
                             }
                         }
                     }
+                    YearInSlatsShelfPreview(events: model.events, now: model.now)
+                        .contrastEdge(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .padding(.top, 8)
+                        .help("Year in slats widget: add it from the macOS widget gallery")
                 }
                 .transition(.opacity)
             }
@@ -137,7 +148,7 @@ private struct ShelfRow: View {
                         .lineLimit(1)
                     // An empty slot with no widget out is only its number:
                     // "Not placed" three times over read as three things to do.
-                    Text(occupant == nil && !placed ? String(localized: "Slot \(slot)") : String(localized: "Slot \(slot)") + " · " + status)
+                    Text(digits: occupant == nil && !placed ? String(localized: "Slot \(slot)") : String(localized: "Slot \(slot)") + " · " + status, size: 10.5)
                         .font(Face.text(10.5))
                         .foregroundStyle(Color.quiet)
                         .lineLimit(1)
@@ -248,7 +259,9 @@ struct SlotBadge: View {
     var body: some View {
         let ground = Color(nsColor: .windowBackgroundColor)
         Text("\(slot)")
-            .font(Face.title(9))
+            .font(Face.numeral(12))
+            .contentTransition(.numericText())
+            .padding(.bottom, -2)
             .foregroundStyle(showing ? Color.white : Color.primary)
             .frame(width: 15, height: 15)
             .background(showing ? Self.green : ground, in: Circle())

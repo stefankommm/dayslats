@@ -98,9 +98,9 @@ struct SlotPicker: View {
                 SlotTile(occupant: occupant, fillable: true)
                 VStack(alignment: .leading, spacing: 1) {
                     // The shelf's line: which slot, and what its widget is doing.
-                    Text(heading(slot, occupied: occupant != nil))
+                    Text(digits: heading(slot, occupied: occupant != nil), size: 12.5)
                         .font(Face.title(12.5))
-                    Text(caption(slot, occupant: occupant, current: current))
+                    Text(digits: caption(slot, occupant: occupant, current: current), size: 11)
                         .font(Face.text(11))
                         .foregroundStyle(Color.primary.opacity(scheme == .dark ? 0.74 : 0.68))
                         .lineLimit(1)

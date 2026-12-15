@@ -12,6 +12,11 @@ enum Motion {
         Snapshot.path != nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
+    /// False while the window is being pictured. It cannot be seen then, and
+    /// the pointer may be anywhere over it: a row lit up under it would show
+    /// in the picture.
+    static let pointerCounts = Snapshot.path == nil
+
     /// A control answering: a choice moving, a tick appearing.
     static var quick: Animation? { still ? nil : .snappy(duration: 0.22) }
     /// The layout settling: rows changing places, a panel opening.
@@ -73,7 +78,7 @@ private struct Ground<S: Shape>: ViewModifier {
         let fill = hovered.wrappedValue && enabled ? max(rest, lift) : rest
         return content
             .background(shape.fill(Color.primary.opacity(fill)).animation(Motion.hover, value: fill))
-            .onHover { hovered.wrappedValue = $0 }
+            .onHover { hovered.wrappedValue = $0 && Motion.pointerCounts }
     }
 }
 
@@ -161,6 +166,6 @@ struct Hovering<Content: View>: View {
 
     var body: some View {
         content(hovered.wrappedValue)
-            .onHover { hovered.wrappedValue = $0 }
+            .onHover { hovered.wrappedValue = $0 && Motion.pointerCounts }
     }
 }

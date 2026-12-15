@@ -51,15 +51,16 @@ final class Preferences: ObservableObject {
     }
 
     private init() {
-        // The demo is the same on every Mac: it starts from the defaults and,
-        // like the rest of it, saves nothing.
-        let saved: (String) -> String? = { Snapshot.isDemo ? nil : UserDefaults.standard.string(forKey: $0) }
+        // Demo, headless tests and alternate events files leave the real preferences alone.
+        let saved: (String) -> String? = {
+            Snapshot.isolatesPreferences ? nil : UserDefaults.standard.string(forKey: $0)
+        }
         appearance = saved(Key.appearance).flatMap(Appearance.init) ?? .system
         newEventStyle = saved(Key.newEventStyle).flatMap(CardStyle.init) ?? .bar
     }
 
     private func store(_ value: String, for key: String) {
-        guard !Snapshot.isDemo else { return }
+        guard !Snapshot.isolatesPreferences else { return }
         UserDefaults.standard.set(value, forKey: key)
     }
 
@@ -137,7 +138,7 @@ struct SettingsView: View {
 
     // MARK: The style on show
 
-    private static let sampleNow = Date()
+    private static let sampleNow = Snapshot.clock
 
     /// A countdown two thirds of the way through, to draw the styles with.
     private static let sampleEvent: CountdownEvent = {
