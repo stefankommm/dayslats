@@ -4,8 +4,8 @@
 // `Dayslats --snapshot` writes the bare pictures; frame each one once.
 // Build and run from the repository root:
 //   swiftc scripts/frame-shot.swift -o build/frame-shot
-//   build/frame-shot bare.png docs/window-light.png
-//   build/frame-shot bare-dark.png docs/window-dark.png --dark
+//   build/frame-shot bare.png docs/home-light.png
+//   build/frame-shot bare-dark.png docs/home-dark.png --dark
 import AppKit
 
 let args = CommandLine.arguments

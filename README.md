@@ -8,17 +8,20 @@
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black)
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20WidgetKit-orange)
 
-**Not long now.** A free, open-source countdown and progress app for macOS. Track the days left
-until a launch, a trip, a deadline or a birthday, or count the days since a day
-that mattered, in a window and in desktop widgets.
+**Not long now.** A free, open-source countdown and progress app for macOS.
+Track the days left until a launch, a trip, a deadline or a birthday, or count
+the days since a day that mattered, in a window and in desktop widgets.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
-  <img src="docs/window-light.png" alt="The Dayslats window: a list of countdowns, and the selected one as its small and medium widget">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
+  <img src="docs/home-light.png" alt="Dayslats on Home: Product launch as the next countdown, the year as a strip of slats, every countdown on one timeline, and two count-ups">
 </picture>
 
 ## Features
 
+- **Home.** The countdown that ends soonest as a poster, the year as a strip
+  of slats, and every countdown on one timeline, so you can see what falls
+  close together and how much room there is before the next one.
 - **Countdowns with progress.** Every event has a start and an end, so Dayslats
   shows the days left and how much of the wait is already behind you.
 - **Counting up.** The days since you quit smoking, started the job or moved
@@ -29,16 +32,16 @@ that mattered, in a window and in desktop widgets.
   never run out.
 - **Repeating countdowns.** Rent, a renewal or a birthday starts over by itself
   every week, month or year, or every so many days.
-- **The time ahead.** Every countdown on one timeline, so you can see what
-  falls close together and how much room there is before the next one. In the
-  window, and as a widget.
 - **Desktop and Notification Centre widgets**: one event in a small or medium
-  widget, a list of all events, and a **Wall** of 2, 4 or 8 cards with the
-  ones you pin first.
+  widget, a list of all events, a **Wall** of 2, 4 or 8 cards with the ones
+  you pin first, the time ahead, and **Year in slats**, the whole year a slat
+  a day.
 - **Six card styles and nine colours**, or any colour of your own. The newest,
   **Tally**, draws one square for each day left.
 - **Private by design.** No account, no network access, no analytics. Events
   live in one JSON file on your Mac.
+- **Open to scripts and agents.** A `dayslats://add` link adds an event, and
+  changes made to the events file while Dayslats is open are taken in.
 - **No Xcode needed.** The app and its widget extension build with the Command
   Line Tools and one shell script.
 
@@ -82,14 +85,14 @@ step needs `python3`.
 
 ## Using Dayslats
 
-Dayslats opens on **Home** with one example event, New Year. Click the
-poster or a sidebar event to edit it. To add your own event, follow these steps.
+Dayslats opens on **Home**, with one example event the first time, New Year.
+To add an event of your own and put it on the desktop:
 
 1. Press **New Event** (⌘N), give it a name and an end date, and press **Add
    Event**. Leave **Give it a desktop widget** ticked. (A new event counts
    down; for a day that is behind you, choose **Count up from** at the top.)
-2. Open **Look** to choose a style, colour and icon. Switch between Small
-   and Medium to preview either widget size.
+2. Open **Look** to pick a style, a colour and an icon. The preview at the top
+   of the window redraws as you go; **Small** and **Medium** switch its size.
 3. Dayslats has assigned the event to a numbered slot, say **Slot 1**, and
    shows the three steps that put it on the desktop.
 4. Right-click the desktop, choose **Edit Widgets** and search for **Dayslats**.
@@ -107,6 +110,52 @@ Changes are saved as you make them, and each one can be undone with ⌘Z. The
 **Event** menu, and a right-click in the list, rename, duplicate (⌘D) and
 delete (⌘⌫) the selected event.
 
+### Home
+
+Home is what Dayslats opens on, and **Home** at the top of the sidebar (⌘T)
+brings it back. Under the date, the countdown that ends soonest fills a
+poster with its days left, its end date and its wait in squares; click it to
+open the event.
+
+Under the poster the year is one row of slats, a slat a day, filled in for
+the days behind you. Today is the hollow, taller slat under the caret, and the
+day each countdown ends is in its colour, every round of one that repeats
+too.
+
+**Ahead** draws every countdown on one timeline that starts today. Each event
+has a lane, in the sidebar's order, and its wait is a row of slats: a day each
+at **4 weeks** and **3 months**, a week each at **A year**. The taller slat is
+the end day, with the days left beside it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-dark.png">
+  <img src="docs/time-ahead-light.png" alt="Home at 3 months: the poster, the year strip, and six countdowns as lanes of slats on one timeline">
+</picture>
+
+A repeating countdown shows its coming rounds as fainter end marks further
+along its lane. An event that ends past the far edge runs out to it, with its
+date under **Later**, and finished events are left out. Count-ups have no end
+to put on the timeline: under it, **Counting up** has a card for each, with
+the milestone it is on the way to. Click a lane or a card to open that event.
+Dayslats remembers the horizon you chose.
+
+### The event studio
+
+Click an event in the sidebar to open it. At the top is the event as its
+widget, and under that its slot: the steps to place the widget, or a green
+tick once it is on the desktop, with **Change Slot** and **Unassign**. Then
+come **Counts**, which turns a countdown into a count-up and back, the dates,
+and **Repeat**. Click the name to rename the event; the pin at the top right
+puts the event on the Wall.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/studio-dark.png">
+  <img src="docs/studio-light.png" alt="Thesis deadline open: its medium widget showing in Slot 1, then its dates and repeat, and Look folded away">
+</picture>
+
+**Look**, at the foot, holds the style, the colour, the icon and the size of
+the preview. Folded away, its row still shows what is chosen.
+
 ### Ready-made countdowns
 
 <picture>
@@ -114,11 +163,12 @@ delete (⌘⌫) the selected event.
   <img src="docs/ready-made-light.png" alt="The ready-made countdowns: time itself, counting up, dates everyone has, and starters that need a date">
 </picture>
 
-The ready-made countdowns appear whenever the list is empty. The **New Event** sheet is for an event
-of your own and opens on the plain form; **Need an idea?** brings the
-ready-made ones up beside it. There a click fills in the form, which you can
-still change before you press **Add Event**; a second click on the same one
-empties it again. One that is already in your list wears a tick.
+With no events at all, Dayslats shows the ready-made countdowns in place of
+Home, and a click adds one. The **New Event** sheet is for an event of your
+own and opens on the plain form; **Need an idea?** brings the ready-made ones
+up beside it. There a click fills in the form, which you can still change
+before you press **Add Event**; a second click on the same one empties it
+again. One that is already in your list wears a tick.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/new-event-dark.png">
@@ -141,8 +191,9 @@ The countdowns of time itself follow the calendar, so they always have
 something to show: on 10 February **This year** reads “324 days left” under the
 name 2027, and at midnight on New Year’s Eve it moves on to 2028. They are
 called after what they count, 2027, Q1 2027 or February, until you give them a
-name of your own, and their dates are the calendar’s, not yours to set. **The weekend** counts to
-the next weekend as your region has it, and reads **Today** on its first day.
+name of your own, and their dates are the calendar’s, not yours to set. **The
+weekend** counts to the next weekend as your region has it, and reads
+**Today** on its first day.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ready-made-year-dark.png">
@@ -267,33 +318,11 @@ Rounds are counted from the dates you gave, so rent due on the 31st falls on
 A finished countdown can be set to repeat as well; it picks up at the round
 that is running now.
 
-### The time ahead
-
-Choose **Home** at the top of the sidebar (⌘T) to see the next countdown.
-The year strip marks today with a tall line and each countdown’s end day
-in its colour. **Ahead** draws every upcoming countdown on one
-timeline that starts today. Each event has a lane, in the sidebar's order, and
-its wait is a row of slats: a day each at **4 weeks** and **3 months**, a week
-each at **A year**. The taller slat is the end day, with the days left beside
-it.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
-  <img src="docs/home-light.png" alt="The time ahead: six countdowns as lanes of slats on one timeline of four weeks">
-</picture>
-
-A repeating countdown shows its coming rounds as fainter end marks further
-along its lane. An event that ends past the far edge runs out to it, with its
-date under **Later**, and finished events are left out. Count-ups have no end
-to put on the timeline: they are listed under it, each with the milestone it
-is on the way to. Click a lane or a count-up to open that event. Dayslats
-remembers the horizon you chose.
-
 ### Card styles
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/studio-dark.png">
-  <img src="docs/studio-light.png" alt="One medium preview above the dates, repeat options and Look controls">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/look-dark.png">
+  <img src="docs/look-light.png" alt="Look open under Thesis deadline: the preview size, the six styles with Grid chosen, the colours and the icons">
 </picture>
 
 **Style**, under **Look**, has six ways to draw an event: **Slats**, **Grid**,
@@ -303,8 +332,9 @@ so ten days is ten squares. The squares are as large as the card allows and
 shrink as the count grows. Past what fits, a square stands for several days,
 and a line under them says so (**■ = 3 days**), so the squares never disagree
 with the number; on the last day they are hours. For a count-up the squares
-are the days to the next milestone, which the same line names. **Settings**
-picks the style a new event starts in.
+are the days to the next milestone, which the same line names. **Colour** has
+nine colours and a well for any other, and **Icon** a choice of symbols.
+**Settings** picks the style a new event starts in.
 
 ### Widgets
 
@@ -327,7 +357,8 @@ the desktop or into Notification Centre.
 **Widgets**, at the foot of the sidebar, lists the slots in use and one spare:
 which event each one holds, and whether its widget has been placed yet. A
 green tick means the widget is out and showing the event. Click a slot to go
-to its event, or the spare slot to put the selected event there.
+to its event, or the spare slot to put the selected event there. Under the
+slots is a small Year in slats.
 
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
@@ -339,7 +370,7 @@ between its sizes.
 
 **Wall** comes in medium, large and extra large, with 2, 4 or 8 cards. Pin an
 event to put it first: right-click it in the sidebar and choose **Pin to the
-Wall**, or click the pin beside its name. Pinned events show a small pin in
+Wall**, or click the pin across from its name. Pinned events show a small pin in
 the sidebar and keep the order you pinned them in. The cards left over go to
 the countdowns that end soonest, and to count-ups only once every countdown
 has a card. A cell with nothing to show says how to fill it.
@@ -350,7 +381,7 @@ has a card. A cell with nothing to show says how to fill it.
 </picture>
 
 **Time ahead** comes in medium and large. Click a lane to open that event, or
-anywhere else on it to open the timeline in Dayslats.
+anywhere else on it to open Home in Dayslats.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-widget-dark.png">
@@ -473,8 +504,8 @@ write the file again until the entry is mended or removed, so nothing is lost.
 
 If the whole file cannot be read, nothing is thrown away. Dayslats keeps the
 file it could not read as `events-unreadable-…json` beside `events.json` and
-starts with an empty list.
-**Show in Finder**, in the alert or in Settings, takes you to the folder.
+starts with an empty list. **Show in Finder**, in the alert or in Settings,
+takes you to the folder.
 
 - **A newer Dayslats wrote the file** (you went back to an older copy of the
   app): update Dayslats, quit it, move the current `events.json` aside and
@@ -490,8 +521,8 @@ starts with an empty list.
 
 ```
 Sources/Shared   event model, JSON store and the card views (app and widget)
-Sources/App      the window, the event studio, the ready-made countdowns and the
-                 Settings window
+Sources/App      the window: Home, the event studio, the ready-made countdowns
+                 and the Settings window
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card styles
@@ -511,21 +542,24 @@ strip along the foot of the window says so.
 For development, `Dayslats --demo` opens the window on demo events without
 touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
 picture of it and quits. The flags that pick what is shown are listed in the
-`Snapshot` comment in `Sources/App/DayslatsApp.swift`: `--first` shows Home with one example, `--empty`,
-`--ideas` and `--ready=year` picture the ready-made countdowns, `--up` and
-`--since=100` count-ups, `--ahead` the time ahead, and `--folded` and `--clear`
-the Finished group. Every picture on this page is taken on one day, with
-`--today=2027-02-10`. A snapshot shows no window and does not take the
-keyboard. The window pictures are framed with `scripts/frame-shot.swift`; the
-card styles come from `scripts/render-cards.swift`, which takes `--up` and
-`--milestone` for count-ups and `--wall` for the Wall widget, and the Time
-ahead widget from `scripts/render-time-ahead.swift`, and the Year in slats
-widget from `scripts/render-year-in-slats.swift`. Every push is built on
-GitHub Actions, and pushing a `v*` tag publishes a release with `Dayslats.dmg`
-attached. Set `DAYSLATS_EVENTS_FILE` to a path to run the app on an events file
-other than the real one; the widgets never use it.
-`scripts/test-outside-edits.sh` checks outside edits, the forgiving reading and
-`dayslats://add` against a file of its own in a temporary folder.
+`Snapshot` comment in `Sources/App/DayslatsApp.swift`: `--select=N` opens an
+event and `--look` its Look, `--empty`, `--ideas` and `--ready=year` picture
+the ready-made countdowns, `--up` and `--since=100` count-ups, `--ahead=months`
+the timeline at 3 months, and `--folded` and `--clear` the Finished group.
+Every picture on this page is taken on one day, with `--today=2027-02-10`, in
+a window 950 points tall, with `--height=950`. A snapshot shows no window and
+does not take the keyboard. The window pictures are framed with
+`scripts/frame-shot.swift`; the card styles come from
+`scripts/render-cards.swift`, which takes `--up` and `--milestone` for
+count-ups, `--runs` for past runs and `--wall` for the Wall widget, the Time
+ahead widget from `scripts/render-time-ahead.swift` and the Year in slats
+widget from `scripts/render-year-in-slats.swift`.
+
+Set `DAYSLATS_EVENTS_FILE` to a path to run the app on an events file other
+than the real one; the widgets never use it. `scripts/test-outside-edits.sh`
+checks outside edits, the forgiving reading and `dayslats://add` against a
+file of its own in a temporary folder. Every push is built on GitHub Actions,
+and pushing a `v*` tag publishes a release with `Dayslats.dmg` attached.
 
 ## Limitations
 
