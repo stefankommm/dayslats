@@ -18,9 +18,9 @@ struct StartOverSheet: View {
                     .lineLimit(2)
                 Group {
                     if event.runs?.count == CountdownEvent.runLimit {
-                        Text("Save \(Counted.days(days)), drop the oldest run and start again.")
+                        Text(digits: String(localized: "Save \(Counted.days(days)), drop the oldest run and start again."), size: 12)
                     } else {
-                        Text("Save this run of \(Counted.days(days)) and count from the new date.")
+                        Text(digits: String(localized: "Save this run of \(Counted.days(days)) and count from the new date."), size: 12)
                     }
                 }
                 .font(Face.text(12))
@@ -93,7 +93,7 @@ struct RunHistory: View {
             .scrollIndicators(.never)
             // Half a slat at the leading edge hints there are more to scroll to.
             .frame(width: min(184, CGFloat(runs.count + 1) * 16), height: 32)
-            Text("Best \(Counted.days(best)) · \(count) · Average \(Counted.days(average))")
+            Text(digits: String(localized: "Best \(Counted.days(best)) · \(count) · Average \(Counted.days(average))"), size: 12)
                 .font(Face.text(12))
                 .foregroundStyle(Color.quiet)
                 .lineLimit(1)

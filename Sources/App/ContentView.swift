@@ -620,8 +620,7 @@ struct FinishedHeader: View {
                     Text("Finished")
                         .font(Face.text(11))
                     Text(count.formatted())
-                        .font(Face.title(11))
-                        .monospacedDigit()
+                        .font(Face.numeral(14))
                         .contentTransition(.numericText(value: Double(count)))
                     Spacer(minLength: 4)
                 }
@@ -714,7 +713,7 @@ struct SidebarRow: View {
                             if event.pinOrder != nil { PinMark() }
                             Image(systemName: Milestone.symbol)
                                 .font(.system(size: 7, weight: .bold))
-                            Text("\(reached.label) today")
+                            Text(digits: String(localized: "\(reached.label) today"), size: 10.5)
                                 .font(Face.title(10.5))
                                 .lineLimit(1)
                         }
@@ -726,7 +725,7 @@ struct SidebarRow: View {
                                     .font(.system(size: 8.5, weight: .bold))
                                     .help("Repeats \(recurrence.phrase)")
                             }
-                            Text(detail)
+                            Text(digits: detail, size: 10.5)
                                 .font(Face.text(10.5))
                                 .lineLimit(1)
                         }
@@ -741,7 +740,7 @@ struct SidebarRow: View {
                         .font(Face.title(12))
                 } else if finished {
                     // Short for "days ago", in the reader's own plural forms.
-                    Text(Counted.text("sidebar.daysAgo", h.count ?? 0, one: "%lldd ago", other: "%lldd ago"))
+                    Text(digits: Counted.text("sidebar.daysAgo", h.count ?? 0, one: "%lldd ago", other: "%lldd ago"), size: 11)
                         .font(Face.text(11))
                         .foregroundStyle(Color.quiet)
                 } else {
@@ -803,6 +802,9 @@ struct Studio: View {
     /// The name as it was when the edit began, for Escape to put back.
     private let nameBefore = State<String?>(initialValue: nil)
 
+    private let lookExpanded = State(initialValue: Snapshot.opensLook)
+    private let medium = State(initialValue: true)
+
     static let width: CGFloat = 560
     static let labelWidth: CGFloat = 64
 
@@ -819,7 +821,7 @@ struct Studio: View {
                     if finished {
                         FinishedPanel(event: $event)
                     } else {
-                        WidgetTray(event: $event)
+                        WidgetTray(event: $event, wide: medium.wrappedValue)
                     }
                     // Tighter with both the widget steps and the past runs to show.
                     VStack(alignment: .leading, spacing: event.isCountUp && event.runs != nil && event.slot != nil ? 12 : 18) {
@@ -844,9 +846,42 @@ struct Studio: View {
                             }
                             .transition(.opacity)
                         }
-                        row("Style", alignment: .top) { StylePicker(event: $event, now: model.now) }
-                        row("Colour") { SwatchPicker(colorHex: $event.colorHex) }
-                        row("Icon", alignment: .top) { IconPicker(event: $event) }
+                        Divider()
+                        Button {
+                            withAnimation(Motion.quick) { lookExpanded.wrappedValue.toggle() }
+                        } label: {
+                            HStack {
+                                Image(systemName: lookExpanded.wrappedValue ? "chevron.down" : "chevron.forward")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(Color.quiet)
+                                Text("Look").font(Face.title(13))
+                                Spacer()
+                                Image(systemName: event.symbol)
+                                Text(event.style.label)
+                                if !finished { Text(medium.wrappedValue ? "· Medium" : "· Small") }
+                                Circle().fill(event.surface).frame(width: 14, height: 14).hairline(Circle())
+                            }
+                            .font(Face.text(12))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(lookExpanded.wrappedValue ? "Expanded" : "Collapsed")
+                        if lookExpanded.wrappedValue {
+                            VStack(alignment: .leading, spacing: 16) {
+                                if !finished {
+                                    row("Preview") {
+                                        Picker("Size", selection: medium.projectedValue) {
+                                            Text("Small").tag(false)
+                                            Text("Medium").tag(true)
+                                        }
+                                        .labelsHidden().pickerStyle(.segmented).frame(width: 170)
+                                    }
+                                }
+                                row("Style", alignment: .top) { StylePicker(event: $event, now: model.now) }
+                                row("Colour") { SwatchPicker(colorHex: $event.colorHex) }
+                                row("Icon", alignment: .top) { IconPicker(event: $event) }
+                            }
+                        }
                     }
                 }
                 // Clicking a control ends a name edit, so the arrow keys go
@@ -1029,20 +1064,22 @@ struct CardTile: View {
 
 // MARK: Widgets and the desktop
 
-/// The two widget sizes at real size, and under them the way onto the desktop.
+/// One enlarged preview with the way onto the desktop beneath it.
 struct WidgetTray: View {
     @EnvironmentObject private var model: AppModel
     @Binding var event: CountdownEvent
 
+    let wide: Bool
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                preview(wide: false, caption: "Small widget")
-                preview(wide: true, caption: "Medium widget")
-            }
-            .padding(.top, 20)
-            .padding(.bottom, 12)
+            CardTile(event: event, now: model.now, wide: wide)
+                .scaleEffect(1.25)
+                .frame(width: wide ? 430 : 205, height: 205)
+                .padding(.vertical, 18)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(event.spoken(at: model.now))
 
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
 
@@ -1056,16 +1093,6 @@ struct WidgetTray: View {
         .hairline(shape)
     }
 
-    private func preview(wide: Bool, caption: String) -> some View {
-        VStack(spacing: 7) {
-            CardTile(event: event, now: model.now, wide: wide)
-            Text(caption)
-                .font(Face.text(11))
-                .foregroundStyle(Color.quiet)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(caption) preview: \(event.spoken(at: model.now))")
-    }
 }
 
 /// Gives the event one of the numbered slot widgets and says, in three steps,
@@ -1265,7 +1292,7 @@ struct PeriodNote: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(Self.range(of: event))
+            Text(digits: Self.range(of: event), size: 12.5)
                 .font(Face.title(12.5))
                 .monospacedDigit()
             Text("Set by the calendar. When this one is over the next begins by itself, so it never runs out.")
@@ -1333,7 +1360,7 @@ struct DateFields: View {
             DateButton(
                 label: "Start date", date: $event.start, earliest: nil, latest: model.now, event: event,
                 startsOpen: Snapshot.opensCalendar && !Snapshot.opensNew)
-            Text("Next: \(next.label) on \(CountdownEvent.shortDay(next.date, at: model.now))")
+            Text(digits: String(localized: "Next: \(next.label) on \(CountdownEvent.shortDay(next.date, at: model.now))"), size: 12)
                 .font(Face.text(12))
                 .foregroundStyle(Color.quiet)
                 .lineLimit(1)
@@ -1355,7 +1382,7 @@ struct DateFields: View {
             DateButton(
                 label: "End date", date: $event.end, earliest: Self.dayAfter(event.start), event: event,
                 startsOpen: Snapshot.opensCalendar && !Snapshot.opensNew)
-            Text(total)
+            Text(digits: total, size: 12)
                 .font(Face.text(12))
                 .foregroundStyle(Color.quiet)
                 .lineLimit(1)
@@ -1409,7 +1436,7 @@ struct Chip: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         Button(action: action) {
-            Text(label)
+            Text(digits: label, size: 12)
                 .font(selected ? Face.title(12) : Face.text(12))
                 .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
                 .padding(.horizontal, 9)
@@ -1511,7 +1538,7 @@ struct RepeatField: View {
                     .transition(.opacity.combined(with: .offset(y: -6)))
             }
             if !(brief && event.recurrence == nil) {
-                Text(caption)
+                Text(digits: caption, size: 11.5)
                     .font(Face.text(11.5))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1578,8 +1605,7 @@ struct RepeatField: View {
                 nudge("minus", "Fewer", to: recurrence.count - 1, of: recurrence)
                 TextField("Count", text: count)
                     .textFieldStyle(.plain)
-                    .font(Face.title(12.5))
-                    .monospacedDigit()
+                    .font(Face.numeral(15))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(refused ? Color.red : Color.primary)
                     // A white well with an edge, as a text field has: on the
@@ -1718,7 +1744,7 @@ struct DateButton: View {
                 Image(systemName: "calendar")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.quiet)
-                Text(date.formatted(date: .abbreviated, time: .omitted))
+                Text(digits: date.formatted(date: .abbreviated, time: .omitted), size: 12.5)
                     .font(Face.title(12.5))
                     .monospacedDigit()
                     .lineLimit(1)

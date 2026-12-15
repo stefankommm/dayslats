@@ -7,7 +7,7 @@ import SwiftUI
 // the axis; they are listed under it, each with the milestone it is on the
 // way to.
 
-/// The main pane while Time ahead is chosen in the sidebar.
+/// Home shares the timeline and horizon controls with the original Time Ahead view.
 struct TimeAheadView: View {
     @EnvironmentObject private var model: AppModel
     /// The horizon last chosen. The one thing this view keeps.
@@ -19,12 +19,27 @@ struct TimeAheadView: View {
     @Namespace private var choice
 
     private var horizon: Horizon {
-        Snapshot.isDemo ? tried.wrappedValue : Horizon(rawValue: saved) ?? .weeks
+        Snapshot.isolatesPreferences ? tried.wrappedValue : Horizon(rawValue: saved) ?? .weeks
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(model.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
+                    .font(Face.numeral(32))
+                    .contentTransition(.numericText())
+                    .accessibilityAddTraits(.isHeader)
+                if let next = model.sortedEvents.first(where: { !$0.isCountUp && !$0.isFinished(at: model.now) }) {
+                    Button {
+                        model.select(next.id)
+                        model.sidebarFocusRequests += 1
+                    } label: {
+                        NextPoster(event: next, now: model.now)
+                    }
+                    .buttonStyle(Springy(scale: 0.99))
+                }
+                HomeYearBand(events: model.sortedEvents, now: model.now)
+                Divider()
                 header
                 if AheadLane.count(of: model.events, at: model.now) == 0 {
                     nothingAhead
@@ -75,14 +90,9 @@ struct TimeAheadView: View {
     /// on the way to, which is the one thing about it that lies ahead.
     private var countUps: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Counting up")
-                    .font(Face.title(13))
-                    .accessibilityAddTraits(.isHeader)
-                Text("These have no end to put on the timeline. Each is on its way to a milestone.")
-                    .font(Face.text(11.5))
-                    .foregroundStyle(Color.quiet)
-            }
+            Text("Counting up")
+                .font(Face.title(20))
+                .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10, alignment: .leading)], spacing: 8) {
                 ForEach(countingUp) { event in
                     Button {
@@ -101,9 +111,7 @@ struct TimeAheadView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            TimeAheadGlyph(side: 38)
-                .accessibilityHidden(true)
-            Text("The time ahead")
+            Text("Ahead")
                 .font(Face.title(24))
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -125,7 +133,7 @@ struct TimeAheadView: View {
     private func choose(_ option: Horizon) {
         withAnimation(Motion.quick) {
             tried.wrappedValue = option
-            if !Snapshot.isDemo { saved = option.rawValue }
+            if !Snapshot.isolatesPreferences { saved = option.rawValue }
         }
     }
 
@@ -166,8 +174,8 @@ private struct CountUpChip: View {
                     Text(event.displayTitle)
                         .font(Face.title(12.5))
                         .lineLimit(1)
-                    Text(climb.reached.map { String(localized: "\($0.label) today") }
-                        ?? String(localized: "Next: \(climb.next.label) on \(CountdownEvent.shortDay(climb.next.date, at: now, weekday: false))"))
+                    Text(digits: climb.reached.map { String(localized: "\($0.label) today") }
+                        ?? String(localized: "Next: \(climb.next.label) on \(CountdownEvent.shortDay(climb.next.date, at: now, weekday: false))"), size: 10.5)
                         .font(Face.text(10.5))
                         .foregroundStyle(Color.quiet)
                         .lineLimit(1)
@@ -176,6 +184,7 @@ private struct CountUpChip: View {
                 HStack(alignment: .center, spacing: 2) {
                     Text(climb.days.formatted(.number.grouping(.never)))
                         .font(Face.numeral(22))
+                        .contentTransition(.numericText())
                         .padding(.bottom, -5)
                     Text("d")
                         .font(Face.text(10.5))
@@ -248,10 +257,10 @@ struct TimeAheadRow: View {
                 HStack(spacing: 10) {
                     TimeAheadGlyph(side: 30)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Time ahead")
+                        Text("Home")
                             .font(Face.title(13))
                             .lineLimit(1)
-                        Text(Counted.text("ahead.countdowns", count, one: "%lld countdown", other: "%lld countdowns"))
+                        Text(digits: Counted.text("ahead.countdowns", count, one: "%lld countdown", other: "%lld countdowns"), size: 10.5)
                             .font(Face.text(10.5))
                             .foregroundStyle(Color.quiet)
                             .lineLimit(1)
@@ -276,7 +285,60 @@ struct TimeAheadRow: View {
         }
         .buttonStyle(Springy(scale: 0.985))
         .help("Every countdown on one timeline (⌘T)")
-        .accessibilityLabel("Time ahead, every countdown on one timeline")
+        .accessibilityLabel("Home, every countdown on one timeline")
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct NextPoster: View {
+    let event: CountdownEvent
+    let now: Date
+
+    var body: some View {
+        let h = event.headline(at: now)
+        let progress = event.progress(at: now)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(spacing: 10) {
+            HStack {
+                Text("NEXT UP").tracking(1.3)
+                Spacer()
+                Text(progress.formatted(.percent.precision(.fractionLength(0))))
+                    .font(Face.numeral(16))
+                    .contentTransition(.numericText())
+                    .animation(Motion.quick, value: progress)
+                Image(systemName: event.symbol)
+            }
+            .font(Face.title(12))
+            Rectangle().frame(height: 1).opacity(0.2)
+            HStack(alignment: .center, spacing: 10) {
+                Text(h.value)
+                    .font(Face.numeral(h.isWord ? 72 : 102))
+                    .padding(.bottom, -20)
+                    .contentTransition(.numericText())
+                    .animation(Motion.quick, value: h.value)
+                Text(h.unit.uppercased()).font(Face.title(12))
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(event.displayTitle).font(Face.title(28)).lineLimit(2)
+                    Text(digits: event.end.formatted(.dateTime.weekday(.wide).day().month(.wide).year()), size: 14)
+                        .font(Face.text(14))
+                }
+                .multilineTextAlignment(.trailing)
+            }
+            .lineLimit(1).minimumScaleFactor(0.65)
+            HStack(spacing: 2) {
+                ForEach(0..<32, id: \.self) { i in
+                    Rectangle().opacity(Double(i) + 0.5 <= progress * 32 ? 1 : 0.22)
+                }
+            }
+            .frame(height: 19)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .foregroundStyle(event.onSurface)
+        .background(event.surface, in: shape)
+        .hairline(shape)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Next up, \(event.spoken(at: now))")
     }
 }

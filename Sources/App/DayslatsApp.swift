@@ -12,20 +12,8 @@ final class AppModel: ObservableObject {
             scheduleSave()
         }
     }
-    @Published var selection: CountdownEvent.ID? {
-        didSet {
-            // Kept for the next launch, which opens on the same event.
-            if selection != nil { showsTimeAhead = false }
-            // Making way for the time ahead is not forgotten as a choice of
-            // event: the next launch still opens on the one that was open.
-            guard selection != oldValue, !Snapshot.isolatesPreferences, !showsTimeAhead else { return }
-            UserDefaults.standard.set(selection?.uuidString, forKey: Self.selectionKey)
-        }
-    }
-    private static let selectionKey = "selectedEvent"
-    /// True while the main pane shows the time ahead, every countdown on one
-    /// timeline, in place of one event's studio. No event is selected then.
-    @Published private(set) var showsTimeAhead = false
+    @Published var selection: CountdownEvent.ID?
+    var showsTimeAhead: Bool { selection == nil && !events.isEmpty }
     @Published var now = Snapshot.clock
     /// The event being set up in the "New Event" sheet. Nothing is saved until it is added.
     @Published var draft: CountdownEvent?
@@ -144,9 +132,6 @@ final class AppModel: ObservableObject {
     init() {
         var loaded: [CountdownEvent] = []
         var found: StoreProblem?
-        // The first launch opens on the ready-made countdowns, not on its
-        // one example event.
-        var firstLaunch = Snapshot.firstLaunch
         var initialNotice: Notice?
         if Snapshot.isDemo {
             loaded = Snapshot.demoEvents
@@ -175,7 +160,6 @@ final class AppModel: ObservableObject {
                     loaded = [ReadyMade.newYear.event(at: Date())]
                     lastSyncedEvents = []
                     unsaved = true
-                    firstLaunch = true
                 }
             } catch {
                 // Not taken for an empty list. A save would write over a file
@@ -190,16 +174,10 @@ final class AppModel: ObservableObject {
         problem = found
         notice = initialNotice
         if !canSave { notSaving = .fileKept }
-        let sorted = EventStore.sorted(loaded, at: Snapshot.clock)
-        // The event that was open last time, if it is still there.
-        let last = Snapshot.isolatesPreferences ? nil : UserDefaults.standard.string(forKey: Self.selectionKey)
-            .flatMap { id in sorted.first { $0.id.uuidString == id } }
-        selection = firstLaunch ? nil
-            : (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil }
-                ?? last ?? sorted.first)?.id
-        if Snapshot.aheadHorizon != nil, !loaded.isEmpty {
-            showsTimeAhead = true
-            selection = nil
+        // Launch on Home. Only an explicit snapshot selection opens the studio.
+        if let index = Snapshot.selectIndex, Snapshot.aheadHorizon == nil {
+            let sorted = EventStore.sorted(loaded, at: Snapshot.clock)
+            if sorted.indices.contains(index) { selection = sorted[index].id }
         }
         newEventWaitingForWindow = Snapshot.opensNew
         if !Snapshot.isHeadlessTest {
@@ -491,12 +469,13 @@ final class AppModel: ObservableObject {
     }
 
     private func reconcileSelection(previous: [CountdownEvent], current: [CountdownEvent]) {
+        guard selection != nil else { return }
         if let id = selection, current.contains(where: { $0.id == id }) { return }
         let oldIDs = Set(previous.map(\.id))
         if let added = current.first(where: { !oldIDs.contains($0.id) }) {
             selection = added.id
         } else {
-            selection = sortedEvents.first?.id
+            selection = nil
         }
     }
 
@@ -526,7 +505,7 @@ final class AppModel: ObservableObject {
             isApplyingExternalUpdate = true
             withAnimation(Motion.settle) {
                 events = stored
-                if !stored.contains(where: { $0.id == selection }) { selection = sortedEvents.first?.id }
+                if let selection = self.selection, !stored.contains(where: { $0.id == selection }) { self.selection = nil }
             }
             isApplyingExternalUpdate = false
             pendingDelete = nil
@@ -568,7 +547,7 @@ final class AppModel: ObservableObject {
             if let id = EventHistory.eventToShow(in: old, replacing: current, selection: selection) {
                 selection = id
             }
-            if let id = selection, !old.contains(where: { $0.id == id }) { selection = sortedEvents.first?.id }
+            if let id = selection, !old.contains(where: { $0.id == id }) { self.selection = nil }
             revealSelection()
         }
         // A delete dialog for an event that is no longer there has nothing to ask.
@@ -687,7 +666,6 @@ final class AppModel: ObservableObject {
     func showTimeAhead() {
         guard !events.isEmpty, !showsTimeAhead else { return }
         withAnimation(Motion.settle) {
-            showsTimeAhead = true
             selection = nil
         }
     }
@@ -853,7 +831,7 @@ final class AppModel: ObservableObject {
         lastDeleted = events.first { $0.id == id }
         withAnimation(Motion.settle) {
             events.removeAll { $0.id == id }
-            if selection == id { selection = sortedEvents.first?.id }
+            if selection == id { self.selection = nil }
         }
     }
 
@@ -872,7 +850,7 @@ final class AppModel: ObservableObject {
         lastDeleted = events.first { $0.id == selection && gone.contains($0.id) }
         withAnimation(Motion.settle) {
             events.removeAll { gone.contains($0.id) }
-            if let id = selection, gone.contains(id) { selection = sortedEvents.first?.id }
+            if let id = selection, gone.contains(id) { self.selection = nil }
         }
     }
 
@@ -1001,7 +979,7 @@ struct EventCommands: Commands {
                 withAnimation(Motion.settle) { model.sidebarHidden.toggle() }
             }
             .keyboardShortcut("s", modifiers: [.command, .control])
-            Button("Time Ahead") {
+            Button("Home") {
                 openWindow(id: "main")
                 model.showTimeAhead()
             }
@@ -1064,7 +1042,7 @@ struct EventCommands: Commands {
 
 /// Development aid: `Dayslats --snapshot out.png [--dark]` opens the window
 /// with demo events, writes a picture of it and quits. `Dayslats --demo` opens
-/// the same demo events and stays open. Add `--select=N` to select the Nth
+/// the same demo events and stays open. Use `--look` to expand Look. Add `--select=N` to select the Nth
 /// event, `--new` to show the New Event sheet, `--calendar` to open the end
 /// date's calendar, `--slots` to open the slot picker, `--taken=N` to fill the
 /// first N slots, `--unpinned` to leave the Wall to fill itself, `--placed` to
@@ -1112,6 +1090,8 @@ enum Snapshot {
         CommandLine.arguments.first { $0.hasPrefix("--open-url=") }
             .flatMap { URL(string: String($0.dropFirst(11))) }
     }()
+
+    static let opensLook = isDemo && CommandLine.arguments.contains("--look")
 
     /// `--calendar` opens the end date's calendar, to picture it.
     static let opensCalendar = isDemo && CommandLine.arguments.contains("--calendar")
