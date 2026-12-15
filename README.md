@@ -368,10 +368,94 @@ light or dark window whatever your Mac is set to, the style a new event starts
 in, and where the events file is. **About Dayslats** has the version and the
 credits.
 
+### Adding countdowns from scripts and agents
+
+Dayslats needs no plug-in or MCP server. A script or a coding agent can add an
+event with a link, or by editing the events file. [AGENTS.md](AGENTS.md) has
+every parameter and the full file format.
+
+#### With `dayslats://add`
+
+```text
+dayslats://add?title=…&date=YYYY-MM-DD[&start=…][&repeat=weekly|monthly|yearly][&colour=…][&symbol=…][&style=…][&pin=1]
+dayslats://add?title=…&since=YYYY-MM-DD[&colour=…][&symbol=…][&style=…][&pin=1]
+dayslats://add?period=year|quarter|month|week[&title=…][&colour=…][&symbol=…][&style=…][&pin=1]
+```
+
+The first adds a countdown, the second a count-up from the day given, and the
+third a countdown that follows the calendar, such as this month. Pass `-g` to
+`open` so that Dayslats does the work in the background, open or closed, and
+does not take the keyboard. It adds the event, selects it, saves at once and
+updates the widgets:
+
+```sh
+open -g "dayslats://add?title=Flight%20to%20Tokyo&date=2027-03-05&colour=Spruce&symbol=airplane&style=gradient"
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/url-add-dark.png">
+  <img src="docs/url-add-light.png" alt="Dayslats right after a dayslats://add link added Flight to Tokyo">
+</picture>
+
+- `colour` (or `color`) takes a Dayslats colour name (`Marigold`, `Tangerine`,
+  `Vermilion`, `Fuchsia`, `Plum`, `Cobalt`, `Spruce`, `Ink`, `Fog`) or a hex
+  colour (`12735F` or `%2312735F`).
+- `symbol` takes any SF Symbol name; `style` takes `bar` (Slats), `dots`
+  (Grid), `tally` (Tally), `gradient` (Fill), `ring` (Dial) or `number`
+  (Numeral).
+- `pin=1` pins the event to the Wall, after the events pinned already.
+- A link that cannot be used adds nothing, and a banner at the foot of the
+  window says what is wrong with it.
+
+#### By editing `events.json`
+
+Events live in `~/Library/Application Support/Dayslats/events.json`, a JSON
+array. While Dayslats is open it watches the file and its folder, also through
+a replace by rename, takes in the changes and updates the widgets. Changes
+made in the window and not yet saved are kept: the outside edit wins only for
+the events the window has not touched.
+
+```json
+{
+  "title": "Flight to Tokyo",
+  "end": "2027-03-05",
+  "start": "2027-02-01",
+  "style": "gradient",
+  "colorHex": "Spruce",
+  "symbol": "airplane",
+  "recurrence": "yearly"
+}
+```
+
+Only `title` and `end` are needed (for a count-up, `"countsUp": true` and
+`start`); Dayslats fills in the rest and writes an `id` back. Dates are
+`YYYY-MM-DD` or ISO-8601. The optional fields are `id`, `start`, `style`,
+`colorHex`, `symbol`, `slot`, `pinOrder`, `recurrence`, `countsUp`, `runs` and
+`period`, as AGENTS.md describes. One entry that cannot be read is left out
+and reported once in a quiet banner, and the rest of the list stays.
+
+Write the file in one go, to a temporary file in the same folder renamed over
+`events.json`, so that Dayslats never reads it half written:
+
+```sh
+python3 -c 'import json,os,uuid; p=os.path.expanduser("~/Library/Application Support/Dayslats/events.json"); os.makedirs(os.path.dirname(p),exist_ok=True); e=json.load(open(p)) if os.path.exists(p) else []; e.append({"id":str(uuid.uuid4()).upper(),"title":"Flight to Tokyo","end":"2027-03-05","symbol":"airplane","colorHex":"#12735F","style":"gradient"}); t=p+".tmp"; f=open(t,"w"); json.dump(e,f,indent=2); f.close(); os.replace(t,p)'
+```
+
 ### If Dayslats could not read your events
 
-Nothing is thrown away. Dayslats keeps the file it could not read as
-`events-unreadable-…json` beside `events.json` and starts with an empty list.
+If one entry in `events.json` cannot be read, after an edit by hand say,
+Dayslats leaves it out, keeps the rest of your events and says so in a quiet
+banner along the foot of the window, with **Show in Finder**. It does not
+write the file again until the entry is mended or removed, so nothing is lost.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/skipped-banner-dark.png">
+  <img src="docs/skipped-banner-light.png" alt="Quiet banner along the foot of the window when one event in events.json could not be read">
+</picture>
+
+If the whole file cannot be read, nothing is thrown away. Dayslats keeps the
+file it could not read as `events-unreadable-…json` beside `events.json` and
+starts with an empty list.
 **Show in Finder**, in the alert or in Settings, takes you to the folder.
 
 - **A newer Dayslats wrote the file** (you went back to an older copy of the
@@ -417,11 +501,12 @@ the Finished group. Every picture on this page is taken on one day, with
 keyboard. The window pictures are framed with `scripts/frame-shot.swift`; the
 card styles come from `scripts/render-cards.swift`, which takes `--up` and
 `--milestone` for count-ups and `--wall` for the Wall widget, and the Time
-ahead widget from `scripts/render-time-ahead.swift`. Set `DAYSLATS_EVENTS` to a
-path to run the app on an events file other than the real one.
-
-Every push is built on GitHub Actions, and pushing a `v*` tag publishes a
-release with `Dayslats.dmg` attached.
+ahead widget from `scripts/render-time-ahead.swift`. Every push is built on
+GitHub Actions, and pushing a `v*` tag publishes a release with `Dayslats.dmg`
+attached. Set `DAYSLATS_EVENTS_FILE` to a path to run the app on an events file
+other than the real one; the widgets never use it.
+`scripts/test-outside-edits.sh` checks outside edits, the forgiving reading and
+`dayslats://add` against a file of its own in a temporary folder.
 
 ## Limitations
 

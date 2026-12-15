@@ -8,7 +8,23 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
     /// A style this version does not know, saved by a newer one, is drawn as
     /// Slats. Otherwise that one event would make the whole file unreadable.
     init(from decoder: Decoder) throws {
-        self = CardStyle(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .bar
+        self = Self.parse(try decoder.singleValueContainer().decode(String.self)) ?? .bar
+    }
+
+    /// Matches a raw value ("bar", "dots", "tally", "gradient", "ring",
+    /// "number") or a display label ("Slats", "Grid", "Tally", "Fill", "Dial",
+    /// "Numeral"), ignoring case.
+    static func parse(_ input: String) -> CardStyle? {
+        let key = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let raw = CardStyle(rawValue: key) { return raw }
+        switch key {
+        case "slats": return .bar
+        case "grid": return .dots
+        case "fill": return .gradient
+        case "dial": return .ring
+        case "numeral": return .number
+        default: return nil
+        }
     }
 
     var label: String {
@@ -65,6 +81,35 @@ struct Recurrence: Codable, Hashable {
     static let yearly = Recurrence(unit: .year)
     /// The choices offered by name. Anything else is a custom repeat.
     static let presets = [weekly, monthly, yearly]
+
+    /// Matches "weekly", "monthly" or "yearly", ignoring case.
+    static func parse(_ input: String) -> Recurrence? {
+        switch input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "weekly": return .weekly
+        case "monthly": return .monthly
+        case "yearly": return .yearly
+        default: return nil
+        }
+    }
+
+    init(every: Int = 1, unit: Unit) {
+        self.every = every
+        self.unit = unit
+    }
+
+    /// Accepts either the object form Dayslats writes (`{"every": 1, "unit": "month"}`,
+    /// with `every` optional) or a preset name (`"weekly"`, `"monthly"`, `"yearly"`).
+    init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(),
+           let word = try? single.decode(String.self),
+           let preset = Self.parse(word) {
+            self = preset
+            return
+        }
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        unit = try fields.decode(Unit.self, forKey: .unit)
+        every = try fields.decodeIfPresent(Int.self, forKey: .every) ?? 1
+    }
 
     /// The most a custom repeat can be set to.
     static let longest = 999
@@ -243,15 +288,23 @@ struct PastRun: Codable, Hashable {
 /// optional cannot be read. A new field is also read in `init(from:)`, below.
 struct CountdownEvent: Codable, Identifiable, Hashable {
     static let slotCount = 4
+    static let defaultSymbol = "flag.checkered"
+    static let defaultColorHex = "#2346E8"
+
+    /// Every field saved, as AGENTS.md lists them. A field added later goes
+    /// here too, or it is neither saved nor read.
+    enum CodingKeys: String, CodingKey {
+        case id, title, symbol, start, end, style, colorHex, slot, pinOrder, recurrence, period, countsUp, runs
+    }
 
     var id = UUID()
     var title = "New event"
-    var symbol = "flag.checkered"
+    var symbol = defaultSymbol
     var start = Calendar.current.startOfDay(for: Date())
     var end = Calendar.current.date(
         byAdding: .day, value: 30, to: Calendar.current.startOfDay(for: Date()))!
     var style = CardStyle.bar
-    var colorHex = "#2346E8"
+    var colorHex = defaultColorHex
     /// Which "Slot N" widget shows this event (1...slotCount), or nil for none.
     var slot: Int? = nil
     /// Set for an event pinned to the Wall widget: pinned events come first
@@ -569,37 +622,323 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     }
 }
 
+/// Parses the date formats Dayslats accepts in `events.json` and `dayslats://add`
+/// links: plain local calendar dates (`YYYY-MM-DD`) and ISO-8601 timestamps
+/// (with or without fractional seconds).
+enum EventDate {
+    static func parse(_ input: String, calendar: Calendar = .current) -> Date? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let day = parsePlainDay(trimmed, timeZone: calendar.timeZone) {
+            return day
+        }
+        if let iso = try? Date(trimmed, strategy: .iso8601) {
+            return iso
+        }
+        if let fractional = try? Date(
+            trimmed, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        ) {
+            return fractional
+        }
+        return nil
+    }
+
+    /// Strictly parses `YYYY-MM-DD` at local midnight. Rejects invalid calendar
+    /// dates such as `2026-02-30` rather than rolling them over.
+    private static func parsePlainDay(_ text: String, timeZone: TimeZone) -> Date? {
+        let bytes = Array(text.utf8)
+        guard bytes.count == 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-") else {
+            return nil
+        }
+        func digits(_ range: Range<Int>) -> Int? {
+            var value = 0
+            for i in range {
+                let b = bytes[i]
+                guard b >= UInt8(ascii: "0"), b <= UInt8(ascii: "9") else { return nil }
+                value = value * 10 + Int(b - UInt8(ascii: "0"))
+            }
+            return value
+        }
+        guard let year = digits(0..<4), let month = digits(5..<7), let day = digits(8..<10),
+              (1...12).contains(month), (1...31).contains(day) else {
+            return nil
+        }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = timeZone
+        var parts = DateComponents()
+        parts.year = year
+        parts.month = month
+        parts.day = day
+        parts.hour = 0
+        parts.minute = 0
+        parts.second = 0
+        guard let date = gregorian.date(from: parts) else { return nil }
+        let check = gregorian.dateComponents([.year, .month, .day], from: date)
+        guard check.year == year, check.month == month, check.day == day else { return nil }
+        return date
+    }
+}
+
 extension CountdownEvent {
-    /// Reads an event as the generated decoder would, except for a repeat
-    /// this version cannot read, such as one in a unit a newer version added:
-    /// the event is read as not repeating. Otherwise that one event would make
-    /// the whole file unreadable.
+    /// Decodes an event forgivingly: only `title` and `end` are required.
+    /// Missing optional-looking fields (`id`, `start`, `symbol`, `style`,
+    /// `colorHex`) take defaults, and an unreadable `recurrence` or
+    /// out-of-range `slot` is dropped rather than rejecting the event.
     init(from decoder: Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        id = try fields.decode(UUID.self, forKey: .id)
+        self = try DecodedEvent(from: decoder).event
+    }
+
+    /// The forgiving reading itself. Only `title` and `end` must be there
+    /// and readable, and for a count-up `start` stands in for a missing
+    /// `end`. Anything else that is missing takes its default, and anything
+    /// this version cannot read is dropped: a repeat or a stretch of the
+    /// calendar a newer version added, a slot out of range, past runs in a
+    /// shape it does not know.
+    fileprivate init(forgiving fields: KeyedDecodingContainer<CodingKeys>) throws {
+        self.init()
+        id = try fields.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         title = try fields.decode(String.self, forKey: .title)
-        symbol = try fields.decode(String.self, forKey: .symbol)
-        start = try fields.decode(Date.self, forKey: .start)
-        end = try fields.decode(Date.self, forKey: .end)
-        style = try fields.decode(CardStyle.self, forKey: .style)
-        colorHex = try fields.decode(String.self, forKey: .colorHex)
-        slot = try fields.decodeIfPresent(Int.self, forKey: .slot)
-        pinOrder = try fields.decodeIfPresent(Int.self, forKey: .pinOrder)
-        recurrence = try? fields.decodeIfPresent(Recurrence.self, forKey: .recurrence)
-        // A period a newer version added is read as none: the event keeps
-        // the dates and the repeat it was saved with.
-        period = try? fields.decodeIfPresent(Period.self, forKey: .period)
         countsUp = try? fields.decodeIfPresent(Bool.self, forKey: .countsUp)
-        // A count-up follows no stretch of the calendar: it has no end to
-        // follow it with. A file edited by hand could ask for both.
-        if isCountUp { period = nil }
-        if let saved = try fields.decodeIfPresent([PastRun].self, forKey: .runs), !saved.isEmpty {
+        let savedStart = try fields.decodeIfPresent(Date.self, forKey: .start)
+        if isCountUp, let savedStart, !fields.contains(.end) {
+            end = savedStart
+        } else {
+            end = try fields.decode(Date.self, forKey: .end)
+        }
+        start = savedStart ?? (isCountUp ? end : Calendar.current.startOfDay(for: Date()))
+        let rawSymbol = try fields.decodeIfPresent(String.self, forKey: .symbol)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        symbol = rawSymbol?.isEmpty == false ? rawSymbol! : Self.defaultSymbol
+        style = try fields.decodeIfPresent(CardStyle.self, forKey: .style) ?? .bar
+        colorHex = (try fields.decodeIfPresent(String.self, forKey: .colorHex)).flatMap(Stock.resolveHex)
+            ?? Self.defaultColorHex
+        slot = (try? fields.decodeIfPresent(Int.self, forKey: .slot))
+            .flatMap { $0 }.flatMap { (1...Self.slotCount).contains($0) ? $0 : nil }
+        pinOrder = (try? fields.decodeIfPresent(Int.self, forKey: .pinOrder)).flatMap { $0 }
+        recurrence = (try? fields.decodeIfPresent(Recurrence.self, forKey: .recurrence)).flatMap { $0 }
+        period = (try? fields.decodeIfPresent(Period.self, forKey: .period)).flatMap { $0 }
+        // A count-up follows no stretch of the calendar and does not repeat:
+        // it has no end to do either with. A file edited by hand could ask.
+        if isCountUp {
+            period = nil
+            recurrence = nil
+        }
+        if let saved = (try? fields.decodeIfPresent([PastRun].self, forKey: .runs)).flatMap({ $0 }),
+            !saved.isEmpty {
             runs = Array(saved.suffix(Self.runLimit))
         }
     }
 }
 
+/// One event as read from the file, and whether it had an `id` of its own:
+/// one given here has to be written back, or the next read gives another.
+private struct DecodedEvent: Decodable {
+    let event: CountdownEvent
+    let hadID: Bool
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CountdownEvent.CodingKeys.self)
+        hadID = (try fields.decodeIfPresent(UUID.self, forKey: .id)) != nil
+        event = try CountdownEvent(forgiving: fields)
+    }
+}
+
+/// Decodes one array element without aborting the surrounding array on error.
+private enum LossyDecodedEvent: Decodable {
+    case valid(DecodedEvent)
+    case skipped
+
+    init(from decoder: Decoder) throws {
+        do {
+            self = .valid(try DecodedEvent(from: decoder))
+        } catch {
+            self = .skipped
+        }
+    }
+}
+
+/// Parses and validates `dayslats://add?...` URLs.
+enum AddLink {
+    enum Outcome: Equatable {
+        case event(CountdownEvent)
+        case invalid(String)
+    }
+
+    static func isAddURL(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "dayslats" && url.host?.lowercased() == "add"
+    }
+
+    /// The event a link asks for, or what is wrong with it. Three kinds:
+    /// a countdown to `date` (from `start`, or today); a count-up from
+    /// `since` (or `countsUp=1` with `start` or `date`), today or earlier;
+    /// and with `period=year|quarter|month|week` one that follows the
+    /// calendar, which needs no date and no name. `pin=1` pins it to the
+    /// Wall; the app gives it its place after the pins there are.
+    static func parse(
+        _ url: URL,
+        defaultColorHex: String,
+        defaultStyle: CardStyle,
+        validSymbol: (String) -> Bool,
+        now: Date = Date()
+    ) -> Outcome {
+        guard isAddURL(url) else {
+            return .invalid(String(localized: "Unsupported link."))
+        }
+        let params = queryParameters(from: url)
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        var event = CountdownEvent()
+        event.id = UUID()
+
+        let rawTitle = params["title"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var period: Period? = nil
+        if let rawPeriod = params["period"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            guard let parsed = Period(rawValue: rawPeriod) else {
+                return .invalid(String(localized: "“\(rawPeriod)” is not a valid period. Use year, quarter, month or week."))
+            }
+            period = parsed
+        }
+        // A stretch of the calendar is called after itself until named.
+        guard !rawTitle.isEmpty || period != nil else {
+            return .invalid(String(localized: "The link is missing a title. Add title=… to the URL."))
+        }
+        event.title = rawTitle
+
+        let countsUp = params["since"] != nil || ["1", "true", "yes"].contains(params["countsup"]?.lowercased() ?? "")
+        if countsUp && period != nil {
+            return .invalid(String(localized: "A count-up cannot follow the calendar. Leave out period= or since=."))
+        }
+
+        if let period {
+            event.period = period
+            event.recurrence = period.recurrence
+            event.start = today
+            event.end = today
+            event = event.resolved(at: now)
+        } else if countsUp {
+            guard let rawSince = (params["since"] ?? params["start"] ?? params["date"])?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !rawSince.isEmpty
+            else {
+                return .invalid(String(localized: "The link is missing the day it started. Use since=YYYY-MM-DD."))
+            }
+            guard let since = EventDate.parse(rawSince) else {
+                return .invalid(String(localized: "“\(rawSince)” is not a valid date. Use YYYY-MM-DD."))
+            }
+            guard cal.startOfDay(for: since) <= today else {
+                return .invalid(String(localized: "A count-up starts today or earlier, and \(rawSince) is still to come."))
+            }
+            if params["repeat"] != nil {
+                return .invalid(String(localized: "A count-up does not repeat. Leave out repeat=."))
+            }
+            event.countsUp = true
+            event.start = cal.startOfDay(for: since)
+            event.end = event.start
+        } else {
+            guard let rawDate = (params["date"] ?? params["end"])?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawDate.isEmpty else {
+                return .invalid(String(localized: "The link is missing a date. Use date=YYYY-MM-DD."))
+            }
+            guard let endDate = EventDate.parse(rawDate) else {
+                return .invalid(String(localized: "“\(rawDate)” is not a valid date. Use YYYY-MM-DD."))
+            }
+            event.end = endDate
+            if let rawStart = params["start"] {
+                let trimmed = rawStart.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, let parsed = EventDate.parse(trimmed) else {
+                    return .invalid(String(localized: "“\(trimmed)” is not a valid start date. Use YYYY-MM-DD."))
+                }
+                guard parsed <= endDate else {
+                    return .invalid(String(localized: "The start date (\(trimmed)) is after the end date (\(rawDate))."))
+                }
+                event.start = parsed
+            } else {
+                event.start = today
+            }
+            if let rawRepeat = params["repeat"] {
+                let trimmed = rawRepeat.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let parsed = Recurrence.parse(trimmed) else {
+                    return .invalid(String(localized: "“\(trimmed)” is not a valid repeat. Use weekly, monthly or yearly."))
+                }
+                event.recurrence = parsed
+            }
+        }
+
+        event.colorHex = defaultColorHex
+        if let rawColor = params["colour"] ?? params["color"] {
+            let trimmed = rawColor.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                return .invalid(String(localized: "The colour is empty. Use a colour name like Spruce, or a hex value without # (12735F) or with %23 (%2312735F)."))
+            }
+            guard let resolved = Stock.resolveHex(trimmed) else {
+                return .invalid(String(localized: "“\(trimmed)” is not a valid colour. Use a hex value like 12735F or a Dayslats colour name such as Spruce."))
+            }
+            event.colorHex = resolved
+        }
+
+        event.symbol = CountdownEvent.defaultSymbol
+        if let rawSymbol = params["symbol"] {
+            let trimmed = rawSymbol.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, validSymbol(trimmed) else {
+                return .invalid(String(localized: "“\(trimmed)” is not a known SF Symbol name."))
+            }
+            event.symbol = trimmed
+        }
+
+        event.style = defaultStyle
+        if let rawStyle = params["style"] {
+            let trimmed = rawStyle.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let parsed = CardStyle.parse(trimmed) else {
+                return .invalid(String(localized: "“\(trimmed)” is not a valid style. Use bar (Slats), dots (Grid), tally (Tally), gradient (Fill), ring (Dial) or number (Numeral)."))
+            }
+            event.style = parsed
+        }
+
+        if ["1", "true", "yes"].contains(params["pin"]?.lowercased() ?? "") {
+            // A place to be given; any number puts it among the pins.
+            event.pinOrder = 0
+        }
+        event.slot = nil
+        return .event(event)
+    }
+
+    /// Parses query items while decoding `+` as space (before percent-decoding
+    /// so `%2B` stays `+`) and tolerating an unencoded `#` in `colour=#RRGGBB`.
+    private static func queryParameters(from url: URL) -> [String: String] {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              var rawQuery = components.percentEncodedQuery else {
+            return [:]
+        }
+        // If someone wrote `colour=#12735F` without encoding `#` as `%23`,
+        // URLComponents puts everything from `#` onward into the fragment.
+        if let fragment = components.percentEncodedFragment,
+           rawQuery.hasSuffix("colour=") || rawQuery.hasSuffix("color=") {
+            rawQuery += "%23" + fragment
+        }
+        var result: [String: String] = [:]
+        for pair in rawQuery.split(separator: "&", omittingEmptySubsequences: true) {
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            let rawKey = String(parts[0]).replacingOccurrences(of: "+", with: "%20")
+            guard let key = rawKey.removingPercentEncoding?.lowercased(), !key.isEmpty else { continue }
+            let rawValue = parts.count > 1
+                ? String(parts[1]).replacingOccurrences(of: "+", with: "%20")
+                : ""
+            let value = rawValue.removingPercentEncoding ?? rawValue
+            result[key] = value
+        }
+        return result
+    }
+}
+
 enum EventStore {
+    struct ReadResult: Equatable {
+        let events: [CountdownEvent]
+        /// Entries in the JSON array that could not be decoded and were skipped.
+        let skipped: Int
+        /// True when one or more valid events lacked an `id` (or shared a
+        /// duplicate `id`) and were assigned a new UUID.
+        let filledMissingIDs: Bool
+    }
+
     /// The user's real home folder. Inside the sandboxed widget, the usual
     /// home-directory APIs point at the widget's container instead. Looked up
     /// once: `getpwuid` is not safe to call from several widgets at a time.
@@ -610,11 +949,31 @@ enum EventStore {
         return FileManager.default.homeDirectoryForCurrentUser
     }()
 
-    /// Looked up once. `DAYSLATS_EVENTS` names another file, for trying the
-    /// app out on events that are not the real ones; the widgets, in their
-    /// sandbox, never see it.
+    /// True when running inside the sandboxed widget extension.
+    private static let isWidgetExtension: Bool = {
+        Bundle.main.bundleURL.pathExtension == "appex"
+            || ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+    }()
+
+    /// Custom events file path from `DAYSLATS_EVENTS_FILE` (or the older
+    /// `DAYSLATS_EVENTS`), honoured only by the app and never by the widget.
+    private static let customFilePath: String? = {
+        guard !isWidgetExtension else { return nil }
+        let env = ProcessInfo.processInfo.environment
+        for key in ["DAYSLATS_EVENTS_FILE", "DAYSLATS_EVENTS"] {
+            if let path = env[key], !path.isEmpty { return path }
+        }
+        return nil
+    }()
+
+    /// True when the app is pointed at an alternate events file for development
+    /// or automated testing.
+    static let usesCustomFile: Bool = customFilePath != nil
+
+    /// Looked up once. `DAYSLATS_EVENTS_FILE` (or `DAYSLATS_EVENTS`) names
+    /// another file, for development and tests; the widget never honours it.
     static let fileURL: URL = {
-        if let path = ProcessInfo.processInfo.environment["DAYSLATS_EVENTS"], !path.isEmpty {
+        if let path = customFilePath {
             return URL(fileURLWithPath: path)
         }
         return realHome.appendingPathComponent("Library/Application Support/Dayslats/events.json")
@@ -624,9 +983,16 @@ enum EventStore {
     static func load() -> [CountdownEvent] { (try? read()) ?? [] }
 
     /// The saved events, or nil when there is no file yet. Throws when there
-    /// is a file that cannot be read as events, or when it cannot be told
+    /// is a file that cannot be read as a JSON array, or when it cannot be told
     /// whether there is one.
     static func read() throws -> [CountdownEvent]? {
+        try readDetailed()?.result.events
+    }
+
+    /// Reads and forgivingly decodes `events.json`, returning the events, the
+    /// number of skipped malformed entries, whether any missing IDs were filled,
+    /// and the raw bytes read from disk. Nil when the file does not exist yet.
+    static func readDetailed() throws -> (result: ReadResult, data: Data)? {
         let data: Data
         do {
             data = try Data(contentsOf: fileURL)
@@ -634,9 +1000,122 @@ enum EventStore {
             where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
             return nil
         }
+        return (try decode(data), data)
+    }
+
+    /// Decodes a JSON array of events one by one. Throws if `data` is not valid
+    /// JSON or not a JSON array; malformed elements are skipped and counted.
+    static func decode(_ data: Data) throws -> ReadResult {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode([CountdownEvent].self, from: data)
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let string = try container.decode(String.self)
+            guard let date = EventDate.parse(string) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "Invalid date string: \(string)")
+            }
+            return date
+        }
+        let items = try decoder.decode([LossyDecodedEvent].self, from: data)
+        var events: [CountdownEvent] = []
+        var skipped = 0
+        var filledMissingIDs = false
+        var seenIDs = Set<UUID>()
+        for item in items {
+            switch item {
+            case .skipped:
+                skipped += 1
+            case .valid(let decoded):
+                var event = decoded.event
+                if !decoded.hadID {
+                    filledMissingIDs = true
+                }
+                if !seenIDs.insert(event.id).inserted {
+                    event.id = UUID()
+                    seenIDs.insert(event.id)
+                    filledMissingIDs = true
+                }
+                events.append(event)
+            }
+        }
+        return ReadResult(events: events, skipped: skipped, filledMissingIDs: filledMissingIDs)
+    }
+
+    /// Merges an outside edit (`disk`) with the app's in-memory list (`local`),
+    /// relative to the last disk state (`base`).
+    ///
+    /// Rule: outside changes win for every event the app has not touched since
+    /// the last save; unsaved in-app edits (additions, edits or deletions) win
+    /// for events the app has touched.
+    static func merge(
+        base: [CountdownEvent], local: [CountdownEvent], disk: [CountdownEvent]
+    ) -> [CountdownEvent] {
+        let baseByID = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let localByID = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let diskByID = Dictionary(disk.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+
+        var merged: [CountdownEvent] = []
+        var locallyTouched = Set<UUID>()
+
+        for diskEvent in disk {
+            let id = diskEvent.id
+            if let baseEvent = baseByID[id] {
+                guard let localEvent = localByID[id] else {
+                    // Deleted locally since last save: keep deleted.
+                    continue
+                }
+                if localEvent != baseEvent {
+                    // Edited locally since last save: local edit wins.
+                    merged.append(localEvent)
+                    locallyTouched.insert(id)
+                } else {
+                    // Untouched locally: outside edit wins.
+                    merged.append(diskEvent)
+                }
+            } else {
+                // Added from outside.
+                if let localEvent = localByID[id] {
+                    merged.append(localEvent)
+                    locallyTouched.insert(id)
+                } else {
+                    merged.append(diskEvent)
+                }
+            }
+        }
+
+        for localEvent in local where diskByID[localEvent.id] == nil {
+            if let baseEvent = baseByID[localEvent.id] {
+                // Deleted externally: keep only if locally edited since last save.
+                if localEvent != baseEvent {
+                    merged.append(localEvent)
+                    locallyTouched.insert(localEvent.id)
+                }
+            } else {
+                // Added locally since last save: keep.
+                merged.append(localEvent)
+                locallyTouched.insert(localEvent.id)
+            }
+        }
+
+        // Resolve any slot collisions, letting locally touched events keep their slot.
+        var claimedSlots = Set<Int>()
+        for index in merged.indices where locallyTouched.contains(merged[index].id) {
+            if let slot = merged[index].slot {
+                if !claimedSlots.insert(slot).inserted {
+                    merged[index].slot = nil
+                }
+            }
+        }
+        for index in merged.indices where !locallyTouched.contains(merged[index].id) {
+            if let slot = merged[index].slot {
+                if !claimedSlots.insert(slot).inserted {
+                    merged[index].slot = nil
+                }
+            }
+        }
+
+        return merged
     }
 
     /// Copies a file that could not be read next to itself under a name of its
@@ -672,6 +1151,13 @@ enum EventStore {
     /// Writes the events. Returns what went wrong, or nil when they are saved.
     @discardableResult
     static func save(_ events: [CountdownEvent]) -> Error? {
+        if case .failure(let error) = saveReturningData(events) { return error }
+        return nil
+    }
+
+    /// Writes the events and returns the exact bytes written so the file watcher
+    /// can recognise the app's own save and avoid a reload loop.
+    static func saveReturningData(_ events: [CountdownEvent]) -> Result<Data, Error> {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -681,9 +1167,9 @@ enum EventStore {
             try? FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: fileURL, options: .atomic)
-            return nil
+            return .success(data)
         } catch {
-            return error
+            return .failure(error)
         }
     }
 
