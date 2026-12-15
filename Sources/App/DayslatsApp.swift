@@ -482,9 +482,10 @@ final class AppModel: ObservableObject {
             if let id = pendingDelete, !merged.contains(where: { $0.id == id }) {
                 pendingDelete = nil
             }
-            if !hadUnsavedLocalEdits {
-                history.forget()
-            }
+            // Undo would put back a list from before the outside change and
+            // the next save would delete what it added, so the steps before
+            // it go, with unsaved changes of the window's own or without.
+            history.forget()
         }
 
         if hadUnsavedLocalEdits {
