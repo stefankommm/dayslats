@@ -315,6 +315,7 @@ the desktop or into Notification Centre.
 | Next up | Changes by itself: whichever countdown ends soonest, of those still counting down |
 | All events | A list of your countdowns, soonest first, then your count-ups, and how many more there are |
 | Time ahead | The next four weeks as a timeline, with a lane for each of your next countdowns |
+| Year in slats | Every day of the current year as vertical slats, with your events marked in colour |
 | Wall | 2, 4 or 8 cards at once: the events you pin first, then the countdowns that end soonest |
 
 **Widgets**, at the foot of the sidebar, lists the slots in use and one spare:
@@ -325,10 +326,10 @@ to its event, or the spare slot to put the selected event there.
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
 To show an event in a different slot widget, use **Change Slot**; **Unassign**
-takes it off its widget. **Wall**, **Next up**, **All events** and **Time
-ahead** fill themselves in and need no setup. Click a widget to open Dayslats
-on the event it shows, and right-click a placed widget to switch between its
-sizes.
+takes it off its widget. **Wall**, **Next up**, **All events**, **Time ahead**
+and **Year in slats** fill themselves in and need no setup. Click a widget to
+open Dayslats on the event it shows, and right-click a placed widget to switch
+between its sizes.
 
 **Wall** comes in medium, large and extra large, with 2, 4 or 8 cards. Pin an
 event to put it first: right-click it in the sidebar and choose **Pin to the
@@ -348,6 +349,17 @@ anywhere else on it to open the timeline in Dayslats.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-widget-dark.png">
   <img src="docs/time-ahead-widget-light.png" width="620" alt="The Time ahead widget, medium and large">
+</picture>
+
+**Year in slats** comes in medium and large: every day of this year as a
+slat, a column for each week. Past days are dimmed, and today is the one hollow,
+taller slat, with a caret above its week. The day each countdown ends takes its
+colour, every round of one that repeats, and the day a count-up began. The
+large widget adds the months along the top and the next four events below.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/year-in-slats-dark.png">
+  <img src="docs/year-in-slats-light.png" width="620" alt="The Year in slats widget, medium and large">
 </picture>
 
 If widgets stop updating or come up blank after you replace the app with a
@@ -477,7 +489,7 @@ Sources/App      the window, the event studio, the ready-made countdowns and the
 Sources/Widget   the WidgetKit extension
 Resources        Info.plist files and the widget's sandbox entitlements
 scripts          make-icon.swift draws the app icon, render-cards.swift the card styles
-                 render-time-ahead.swift draws the Time ahead widget
+                 render-time-ahead.swift and render-year-in-slats.swift draw those widgets
                  frame-shot.swift frames a window picture for this page
                  render-dmg-background.swift and dmg-settings.py lay out the disk image
                  render-social-preview.swift draws the banner above
@@ -501,7 +513,8 @@ the Finished group. Every picture on this page is taken on one day, with
 keyboard. The window pictures are framed with `scripts/frame-shot.swift`; the
 card styles come from `scripts/render-cards.swift`, which takes `--up` and
 `--milestone` for count-ups and `--wall` for the Wall widget, and the Time
-ahead widget from `scripts/render-time-ahead.swift`. Every push is built on
+ahead widget from `scripts/render-time-ahead.swift`, and the Year in slats
+widget from `scripts/render-year-in-slats.swift`. Every push is built on
 GitHub Actions, and pushing a `v*` tag publishes a release with `Dayslats.dmg`
 attached. Set `DAYSLATS_EVENTS_FILE` to a path to run the app on an events file
 other than the real one; the widgets never use it.

@@ -22,6 +22,10 @@ struct DayslatsEntry: TimelineEntry {
 }
 
 struct DayslatsProvider: TimelineProvider {
+    /// When true, the widget still advances at midnight even with no saved
+    /// events (Year in slats always shows today and the days left in the year).
+    var updatesWhenEmpty = false
+
     func placeholder(in context: Context) -> DayslatsEntry {
         DayslatsEntry(date: Date(), events: [EventStore.sample])
     }
@@ -47,8 +51,19 @@ struct DayslatsProvider: TimelineProvider {
             return
         }
         // Nothing to count: one entry, and no more work until the app saves
-        // an event and reloads the widgets.
+        // an event and reloads the widgets — unless the widget tracks the
+        // calendar itself.
         guard !events.isEmpty else {
+            if updatesWhenEmpty {
+                let tomorrow = Calendar.current.dayAfter(now)
+                completion(Timeline(
+                    entries: [
+                        DayslatsEntry(date: now, events: events),
+                        DayslatsEntry(date: tomorrow, events: events),
+                    ],
+                    policy: .atEnd))
+                return
+            }
             completion(Timeline(entries: [DayslatsEntry(date: now, events: events)], policy: .never))
             return
         }
@@ -254,5 +269,6 @@ struct DayslatsWidgets: WidgetBundle {
         NextUpWidget()
         ListWidget()
         TimeAheadWidget()
+        YearInSlatsWidget()
     }
 }

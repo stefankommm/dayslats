@@ -29,6 +29,8 @@
   Pin an event to the Wall from its menu in the sidebar or with the pin
   beside its name, and it comes first; the other cards go to the countdowns
   that end soonest.
+- **Year in slats**, a widget of this whole year, a slat for each day, with
+  today marked and the days your events end in their colours.
 - **Tally**, a sixth card style: one square for each day left, so ten days
   is ten squares. The squares shrink as the count grows, and when one square
   has to stand for several days a line under them says so. On a count-up they
