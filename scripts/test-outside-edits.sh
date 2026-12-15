@@ -426,6 +426,7 @@ atomic_write(fields_file, json.dumps([
         "period": "year",
         "runs": [
             {"start": "2026-01-01T00:00:00Z", "end": "2026-03-01T00:00:00Z", "days": 59},
+            {"start": "last spring", "end": "2026-03-01T00:00:00Z", "days": "many"},
             {"start": "2026-03-01T00:00:00Z", "end": "2026-08-01T00:00:00Z", "days": 153},
         ],
     },
@@ -439,7 +440,7 @@ try:
     st = drv3.ready
     assert len(st["events"]) == 3, f"Expected 3 events, got {st['events']}"
     up = next(e for e in st["events"] if e["id"] == up_id)
-    assert up["countsUp"] is True and up.get("pinOrder") == 1 and up["runs"] == 2, f"Count-up fields lost: {up}"
+    assert up["countsUp"] is True and up.get("pinOrder") == 1 and up["runs"] == 2, f"Count-up fields lost, or one bad run took the rest: {up}"
     assert up.get("period") is None and up.get("repeatPhrase") is None, f"Count-up kept a period or repeat: {up}"
     assert up["end"] == up["start"], f"Count-up without end should end on its start: {up}"
     month = next(e for e in st["events"] if e.get("period") == "month")

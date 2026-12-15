@@ -723,10 +723,22 @@ extension CountdownEvent {
             period = nil
             recurrence = nil
         }
-        if let saved = (try? fields.decodeIfPresent([PastRun].self, forKey: .runs)).flatMap({ $0 }),
-            !saved.isEmpty {
+        // Read one at a time: a run this version cannot read is left out,
+        // not every run with it.
+        let saved = ((try? fields.decodeIfPresent([LossyRun].self, forKey: .runs)) ?? nil)?
+            .compactMap(\.run) ?? []
+        if !saved.isEmpty {
             runs = Array(saved.suffix(Self.runLimit))
         }
+    }
+}
+
+/// One past run as read from the file, or nil for one that cannot be read.
+private struct LossyRun: Decodable {
+    let run: PastRun?
+
+    init(from decoder: Decoder) throws {
+        run = try? PastRun(from: decoder)
     }
 }
 
