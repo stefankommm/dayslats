@@ -489,8 +489,10 @@ final class AppModel: ObservableObject {
         }
 
         if hadUnsavedLocalEdits {
-            // Pending debounced save will persist the merged list. Reload widgets
-            // now so the outside change already on disk shows up right away.
+            // The save waiting will write the merged list; one is set up if
+            // none is waiting. Reload widgets now so the outside change
+            // already on disk shows up right away.
+            if pendingSave == nil { scheduleSave() }
             reloadWidgets()
         } else if result.filledMissingIDs {
             unsaved = true
