@@ -640,7 +640,9 @@ final class AppModel: ObservableObject {
         // A click on the Time ahead widget, off its lanes.
         if link == TimeAhead.link {
             draft = nil
+            restarting = nil
             pendingDelete = nil
+            pendingClear = false
             showTimeAhead()
             sidebarFocusRequests += 1
             return
@@ -680,8 +682,11 @@ final class AppModel: ObservableObject {
             let pins = event.pinOrder != nil
             event.pinOrder = nil
             // A New Event sheet that is open stays open, with what was typed
-            // in it: the link's event is added behind it.
+            // in it: the link's event is added behind it. A question asked
+            // about another event is put away, as for a widget click.
+            restarting = nil
             pendingDelete = nil
+            pendingClear = false
             if case .invalidLink = notice { notice = nil }
             withAnimation(Motion.settle) {
                 events = pins ? EventStore.pinning(event.id, in: events + [event]) : events + [event]
