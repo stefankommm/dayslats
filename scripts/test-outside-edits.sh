@@ -558,6 +558,23 @@ finally:
     drv5.close()
 print("  PASS")
 
+# 15. A pin number as large as can be written does not overflow when
+# another event is pinned after it: the pins are numbered 1 to N again.
+print("Test 15: pinning after the largest pin number there is...")
+pins_file = os.path.join(tmpdir, "pins.json")
+big_id = str(uuid.uuid4()).upper()
+atomic_write(pins_file, json.dumps([
+    {"id": big_id, "title": "Pinned far out", "end": "2099-01-01", "pinOrder": 9223372036854775807},
+], indent=2))
+drv6 = Driver(pins_file)
+try:
+    st = drv6.send("URL dayslats://add?title=Pinned+next&date=2099-02-01&pin=1")
+    orders = {e["title"]: e.get("pinOrder") for e in st["events"]}
+    assert orders == {"Pinned far out": 1, "Pinned next": 2}, f"Pins not renumbered: {orders}"
+finally:
+    drv6.close()
+print("  PASS")
+
 check_no_focus_stolen("after")
 print("All outside-edits tests passed.")
 PY

@@ -11,6 +11,19 @@ extension EventStore {
         let pins = sorted.filter { $0.pinOrder != nil }.sorted { $0.pinOrder! < $1.pinOrder! }
         return pins + sorted.filter { $0.pinOrder == nil && !$0.isFinished(at: now) }
     }
+
+    /// Pins the event with `id` after the ones pinned already. The pins are
+    /// numbered 1 to N again in their order first, so a number written in
+    /// the file, however large, cannot run past the largest there is.
+    static func pinning(_ id: CountdownEvent.ID, in events: [CountdownEvent]) -> [CountdownEvent] {
+        var events = events
+        let pinned = events.indices
+            .filter { events[$0].pinOrder != nil && events[$0].id != id }
+            .sorted { (events[$0].pinOrder!, $0) < (events[$1].pinOrder!, $1) }
+        for (place, index) in pinned.enumerated() { events[index].pinOrder = place + 1 }
+        if let index = events.firstIndex(where: { $0.id == id }) { events[index].pinOrder = pinned.count + 1 }
+        return events
+    }
 }
 
 /// The Wall widget's grid: 2 cards in the medium size, 4 in the large and 8

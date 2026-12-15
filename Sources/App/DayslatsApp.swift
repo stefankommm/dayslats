@@ -677,13 +677,14 @@ final class AppModel: ObservableObject {
             return false
         case .event(var event):
             // Asked to be pinned: after the pins there are, as from the menu.
-            if event.pinOrder != nil { event.pinOrder = (events.compactMap(\.pinOrder).max() ?? 0) + 1 }
+            let pins = event.pinOrder != nil
+            event.pinOrder = nil
             // A New Event sheet that is open stays open, with what was typed
             // in it: the link's event is added behind it.
             pendingDelete = nil
             if case .invalidLink = notice { notice = nil }
             withAnimation(Motion.settle) {
-                events.append(event)
+                events = pins ? EventStore.pinning(event.id, in: events + [event]) : events + [event]
                 selection = event.id
             }
             if draft == nil { sidebarFocusRequests += 1 }
@@ -835,8 +836,11 @@ final class AppModel: ObservableObject {
     /// takes its pin away. The others keep their places.
     func setPinned(_ pinned: Bool, for id: CountdownEvent.ID) {
         guard let index = events.firstIndex(where: { $0.id == id }) else { return }
-        let last = events.compactMap(\.pinOrder).max() ?? 0
-        events[index].pinOrder = pinned ? last + 1 : nil
+        if pinned {
+            events = EventStore.pinning(id, in: events)
+        } else {
+            events[index].pinOrder = nil
+        }
     }
 
     /// A slot no event is using, preferring one whose widget is already placed.
