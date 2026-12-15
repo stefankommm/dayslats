@@ -29,7 +29,9 @@ struct TimeAheadView: View {
                     .font(Face.numeral(32))
                     .contentTransition(.numericText())
                     .accessibilityAddTraits(.isHeader)
-                if let next = model.sortedEvents.first(where: { !$0.isCountUp && !$0.isFinished(at: model.now) }) {
+                // The same event as the Next up widget: one that ended
+                // earlier today gives way to anything still to come.
+                if let next = EventStore.nextUp(model.events, at: model.now) {
                     Button {
                         model.select(next.id)
                         model.sidebarFocusRequests += 1
@@ -296,7 +298,8 @@ private struct NextPoster: View {
 
     var body: some View {
         let h = event.headline(at: now)
-        let progress = event.progress(at: now)
+        // As the cards show it: never all gone while a day is left.
+        let progress = event.shownProgress(at: now)
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         VStack(spacing: 10) {
             HStack {
@@ -313,7 +316,9 @@ private struct NextPoster: View {
             HStack(alignment: .center, spacing: 10) {
                 Text(h.value)
                     .font(Face.numeral(h.isWord ? 72 : 102))
-                    .padding(.bottom, -20)
+                    // DIN's figures have deep space below them; a word
+                    // such as Today sits on its line as it is.
+                    .padding(.bottom, h.isWord ? 0 : -20)
                     .contentTransition(.numericText())
                     .animation(Motion.quick, value: h.value)
                 Text(h.unit.uppercased()).font(Face.title(12))
