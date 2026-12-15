@@ -5,6 +5,9 @@ struct DayslatsEntry: TimelineEntry {
     let date: Date
     /// The events as they stand at `date`, repeating ones on their current round.
     let events: [CountdownEvent]
+    /// The events as saved. The timeline counts a repeating event's coming
+    /// rounds from the dates it was given.
+    let stored: [CountdownEvent]
     /// The events file is there and could not be read: the widget says so,
     /// not that its slot is empty, which would send someone to assign again.
     var unreadable = false
@@ -13,6 +16,7 @@ struct DayslatsEntry: TimelineEntry {
     init(date: Date, events: [CountdownEvent], unreadable: Bool = false) {
         self.unreadable = unreadable
         self.date = date
+        stored = events
         self.events = events.map { $0.resolved(at: date) }
     }
 }
@@ -213,5 +217,6 @@ struct DayslatsWidgets: WidgetBundle {
         Slot4Widget()
         NextUpWidget()
         ListWidget()
+        TimeAheadWidget()
     }
 }

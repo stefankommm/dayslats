@@ -14,11 +14,17 @@ final class AppModel: ObservableObject {
     @Published var selection: CountdownEvent.ID? {
         didSet {
             // Kept for the next launch, which opens on the same event.
-            guard selection != oldValue, !Snapshot.isDemo else { return }
+            if selection != nil { showsTimeAhead = false }
+            // Making way for the time ahead is not forgotten as a choice of
+            // event: the next launch still opens on the one that was open.
+            guard selection != oldValue, !Snapshot.isDemo, !showsTimeAhead else { return }
             UserDefaults.standard.set(selection?.uuidString, forKey: Self.selectionKey)
         }
     }
     private static let selectionKey = "selectedEvent"
+    /// True while the main pane shows the time ahead, every countdown on one
+    /// timeline, in place of one event's studio. No event is selected then.
+    @Published private(set) var showsTimeAhead = false
     @Published var now = Snapshot.clock
     /// The event being set up in the "New Event" sheet. Nothing is saved until it is added.
     @Published var draft: CountdownEvent?
@@ -132,6 +138,10 @@ final class AppModel: ObservableObject {
         selection = firstLaunch ? nil
             : (Snapshot.selectIndex.flatMap { sorted.indices.contains($0) ? sorted[$0] : nil }
                 ?? last ?? sorted.first)?.id
+        if Snapshot.aheadHorizon != nil, !loaded.isEmpty {
+            showsTimeAhead = true
+            selection = nil
+        }
         newEventWaitingForWindow = Snapshot.opensNew
         let center = NotificationCenter.default
         center.addObserver(
@@ -391,6 +401,14 @@ final class AppModel: ObservableObject {
     /// event. A New Event sheet or a delete dialog that is up would cover it,
     /// and is about something else, so it is put away first.
     func open(_ link: URL) {
+        // A click on the Time ahead widget, off its lanes.
+        if link == TimeAhead.link {
+            draft = nil
+            pendingDelete = nil
+            showTimeAhead()
+            sidebarFocusRequests += 1
+            return
+        }
         guard let id = CountdownEvent.id(from: link), events.contains(where: { $0.id == id }) else { return }
         draft = nil
         pendingDelete = nil
@@ -402,11 +420,23 @@ final class AppModel: ObservableObject {
         withAnimation(Motion.settle) { selection = id }
     }
 
-    /// Moves the selection up or down the sidebar order.
+    /// Shows the time ahead in the main pane. Nothing to draw with no events.
+    func showTimeAhead() {
+        guard !events.isEmpty, !showsTimeAhead else { return }
+        withAnimation(Motion.settle) {
+            showsTimeAhead = true
+            selection = nil
+        }
+    }
+
+    /// Moves the selection up or down the sidebar order. The time ahead is
+    /// the entry above the first event.
     func moveSelection(by offset: Int) {
         let ids = sortedEvents.map(\.id)
         guard !ids.isEmpty else { return }
+        if showsTimeAhead, offset < 0 { return }
         let current = selection.flatMap { ids.firstIndex(of: $0) } ?? -1
+        if current == 0, offset < 0 { return showTimeAhead() }
         select(ids[min(ids.count - 1, max(0, current + offset))])
     }
 
@@ -637,6 +667,12 @@ struct EventCommands: Commands {
                 withAnimation(Motion.settle) { model.sidebarHidden.toggle() }
             }
             .keyboardShortcut("s", modifiers: [.command, .control])
+            Button("Time Ahead") {
+                openWindow(id: "main")
+                model.showTimeAhead()
+            }
+            .keyboardShortcut("t")
+            .disabled(model.events.isEmpty || model.draft != nil || model.pendingDelete != nil)
         }
         CommandMenu("Event") {
             let event = model.selectedEvent
@@ -702,11 +738,13 @@ struct EventCommands: Commands {
 /// `--ready=ID` to fill the New Event sheet from a ready-made countdown
 /// (`--ready=year`, `--ready=new-job`; the ids are in `ReadyMade.all`),
 /// `--ideas` to open the sheet with the ready-made countdowns beside the form.
-/// `--contrast` outlines the controls as Increase Contrast does. `--settings`
-/// pictures the Settings window and `--about` the About panel instead of the
-/// main window. A popover is a window of its own: add `--screen` to take the
-/// picture off the screen, with the popover in it. Nothing is saved in either
-/// mode.
+/// `--ahead` shows the time ahead in place of an event, `--ahead=months` or
+/// `--ahead=year` at the other horizons; `--few` leaves two events and `--many`
+/// makes twelve. `--contrast` outlines the controls as Increase Contrast does.
+/// `--settings` pictures the Settings window and `--about` the About panel
+/// instead of the main window. A popover is a window of its own: add `--screen`
+/// to take the picture off the screen, with the popover in it. Nothing is saved
+/// in either mode.
 enum Snapshot {
     static let isDemo = path != nil || CommandLine.arguments.contains("--demo")
 
@@ -756,6 +794,15 @@ enum Snapshot {
     /// milestone day or the first day. 128 without it.
     static let daysSince: Int = {
         CommandLine.arguments.first { $0.hasPrefix("--since=") }.flatMap { Int($0.dropFirst(8)) } ?? 128
+    }()
+
+    /// `--ahead` shows the time ahead, at four weeks unless `--ahead=months`
+    /// or `--ahead=year` names another horizon.
+    static let aheadHorizon: Horizon? = {
+        guard isDemo else { return nil }
+        if CommandLine.arguments.contains("--ahead") { return .weeks }
+        return CommandLine.arguments.first { $0.hasPrefix("--ahead=") }
+            .flatMap { Horizon(rawValue: String($0.dropFirst(8))) }
     }()
 
     /// `--contrast` outlines the controls as Increase Contrast does.
@@ -835,6 +882,13 @@ enum Snapshot {
             e.start = cal.date(byAdding: .day, value: -span, to: e.end)!
             return e
         }
+        // `--few` pictures the time ahead with two events.
+        if CommandLine.arguments.contains("--few") {
+            return [
+                make("Product launch", "flag.checkered", "#F5B700", .ring, left: 3, span: 30),
+                make("Trip to Lisbon", "airplane", "#12735F", .gradient, left: 9, span: 60),
+            ]
+        }
         var events = [
             make("Product launch", "flag.checkered", "#F5B700", .ring, left: 3, span: 30),
             make("Trip to Lisbon", "airplane", "#12735F", .gradient, left: 9, span: 60),
@@ -867,6 +921,20 @@ enum Snapshot {
         events.append(since("Smoke-free", "leaf.fill", "#E3E6EA", .bar, days: daysSince))
         // Thesis deadline first, as in the README's pictures.
         for (slot, index) in [3, 1, 2, 4].prefix(takenSlots).enumerated() { events[index].slot = slot + 1 }
+        // `--many` pictures the time ahead with twelve events to come: some
+        // not begun, one a day long, one every week, one past any horizon.
+        if CommandLine.arguments.contains("--many") {
+            var sync = make("Team review", "briefcase.fill", "#E3E6EA", .bar, left: 5, span: 7)
+            sync.recurrence = .weekly
+            events += [
+                make("Dentist", "heart.fill", "#E23D28", .number, left: 1, span: 12),
+                sync,
+                make("Conference talk", "music.note", "#6B3FA0", .bar, left: 16, span: 2),
+                make("Moving house", "house.fill", "#F27B21", .dots, left: 24, span: 10),
+                make("Marathon", "figure.run", "#2346E8", .ring, left: 75, span: 140),
+                make("Visa renewal", "calendar", "#12735F", .gradient, left: 410, span: 500),
+            ]
+        }
         return events
     }
 

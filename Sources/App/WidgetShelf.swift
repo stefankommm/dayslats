@@ -60,7 +60,7 @@ struct WidgetShelf: View {
             .accessibilityValue(open ? Text("Expanded") : Text("Collapsed"))
             if open {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("A slot widget shows the one event you assign to it. **Next up** and **All events**, in the same widget gallery, need no slot.")
+                    Text("A slot widget shows the one event you assign to it. **Next up**, **All events** and **Time ahead**, in the same widget gallery, need no slot.")
                         .font(Face.text(11))
                         .foregroundStyle(Color.quiet)
                         .fixedSize(horizontal: false, vertical: true)

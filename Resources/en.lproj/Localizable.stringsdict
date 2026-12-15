@@ -242,6 +242,22 @@
 			<string>+%lld more in Dayslats</string>
 		</dict>
 	</dict>
+	<key>ahead.countdowns</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld countdown</string>
+			<key>other</key>
+			<string>%lld countdowns</string>
+		</dict>
+	</dict>
 	<key>sidebar.daysAgo</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
