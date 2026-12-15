@@ -132,7 +132,10 @@ struct YearCalendar {
             switch recurrence.unit {
             case .year: return 3
             case .month: return 2
-            case .week, .day: return recurrence.count >= 14 ? 2 : 1
+            // Every two weeks or less often ranks with a monthly repeat:
+            // 14 days, whether counted in weeks or in days.
+            case .week: return recurrence.count >= 2 ? 2 : 1
+            case .day: return recurrence.count >= 14 ? 2 : 1
             }
         }
 
