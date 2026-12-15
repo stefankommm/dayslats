@@ -28,20 +28,20 @@ enum YearInSlats {
             if max(r, g, b) < 0.2 {
                 return Color(
                     .sRGB,
-                    red: r + (1 - r) * 0.52,
-                    green: g + (1 - g) * 0.52,
-                    blue: b + (1 - b) * 0.54)
+                    red: r + (1 - r) * 0.58,
+                    green: g + (1 - g) * 0.58,
+                    blue: b + (1 - b) * 0.60)
             }
             if min(r, g, b) > 0.8 {
-                return Color(.sRGB, red: r * 0.82, green: g * 0.83, blue: b * 0.85)
+                return Color(.sRGB, red: r * 0.84, green: g * 0.85, blue: b * 0.87)
             }
             let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
             if lum < 0.34, max(r, g, b) < 0.7 {
                 return Color(
                     .sRGB,
-                    red: r + (1 - r) * 0.16,
-                    green: g + (1 - g) * 0.16,
-                    blue: b + (1 - b) * 0.16)
+                    red: r + (1 - r) * 0.18,
+                    green: g + (1 - g) * 0.18,
+                    blue: b + (1 - b) * 0.18)
             }
             return Color(hex: hex)
         }
@@ -239,18 +239,31 @@ private struct YearSlatBatch: Shape {
     let lead: Int
     let columns: Int
     let days: [Int]
+    let topInset: CGFloat
 
     func path(in rect: CGRect) -> Path {
-        let metrics = YearGridMetrics(size: rect.size, columns: columns)
+        let metrics = YearGridMetrics(size: rect.size, columns: columns, topInset: topInset)
         var path = Path()
         for day in days {
             let slot = lead + day
             let col = slot / 7
             let row = slot % 7
             let x = CGFloat(col) * metrics.colStep
-            let y = metrics.todayBump + CGFloat(row) * metrics.rowStep
+            let y = metrics.gridTop + CGFloat(row) * metrics.rowStep
             path.addRect(CGRect(x: x, y: y, width: metrics.slatWidth, height: metrics.slatHeight))
         }
+        return path
+    }
+}
+
+/// Downward-pointing triangular marker above Today's week column.
+private struct TodayCaret: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.closeSubpath()
         return path
     }
 }
@@ -261,18 +274,21 @@ private struct YearGridMetrics {
     let slatHeight: CGFloat
     let rowStep: CGFloat
     let todayBump: CGFloat
+    let gridTop: CGFloat
 
-    init(size: CGSize, columns: Int) {
+    init(size: CGSize, columns: Int, topInset: CGFloat = 0) {
         let cols = max(1, columns)
         let colGap: CGFloat = size.width / CGFloat(cols) >= 5.0 ? 1.5 : 1.0
         slatWidth = max(1.5, (size.width - colGap * CGFloat(cols - 1)) / CGFloat(cols))
         colStep = slatWidth + colGap
 
-        let rowGap: CGFloat = size.height >= 120 ? 4.25 : size.height >= 64 ? 3.25 : 1.5
-        todayBump = size.height >= 64 ? 2.0 : 0.85
-        let innerHeight = max(7, size.height - todayBump * 2)
+        let available = max(14, size.height - topInset)
+        let rowGap: CGFloat = available >= 120 ? 4.25 : available >= 64 ? 3.25 : 1.5
+        todayBump = available >= 64 ? 2.0 : 0.85
+        let innerHeight = max(7, available - todayBump * 2)
         slatHeight = max(2, (innerHeight - rowGap * 6) / 7)
         rowStep = slatHeight + rowGap
+        gridTop = topInset + todayBump
     }
 }
 
@@ -287,61 +303,69 @@ struct YearSlatsGrid: View {
     var body: some View {
         let fullColor = renderingMode == .fullColor
         let groups = groupedDays()
+        let markerBand: CGFloat = compact ? 5 : 6.5
 
         GeometryReader { geo in
-            let metrics = YearGridMetrics(size: geo.size, columns: calendar.columns)
+            let metrics = YearGridMetrics(size: geo.size, columns: calendar.columns, topInset: markerBand)
             let todayCol = calendar.column(for: calendar.todayIndex)
             let todayRow = calendar.row(for: calendar.todayIndex)
             let todayX = CGFloat(todayCol) * metrics.colStep
-            let todayY = CGFloat(todayRow) * metrics.rowStep
+            let todayCenterX = todayX + metrics.slatWidth / 2
+            let todayY = metrics.gridTop + CGFloat(todayRow) * metrics.rowStep - metrics.todayBump
             let todayH = metrics.slatHeight + metrics.todayBump * 2
-            let todayW = metrics.slatWidth + (compact ? 0.4 : 0.8)
-            let todayOffsetX = todayX - (todayW - metrics.slatWidth) / 2
+            let todayW = metrics.slatWidth + (compact ? 1.0 : 1.4)
+            let todayOffsetX = todayCenterX - todayW / 2
+            let strokeWidth: CGFloat = compact ? 1.1 : 1.5
+            let caretW: CGFloat = compact ? 4.0 : 5.0
+            let caretH: CGFloat = compact ? 2.5 : 3.2
 
             ZStack(alignment: .topLeading) {
-                // Past neutral days: dimmed.
+                // Past neutral days: clearly dimmed so spent time recedes.
                 if !groups.pastNeutral.isEmpty {
-                    YearSlatBatch(lead: calendar.lead, columns: calendar.columns, days: groups.pastNeutral)
-                        .fill(Color.primary.opacity(scheme == .dark ? 0.11 : 0.095))
+                    YearSlatBatch(lead: calendar.lead, columns: calendar.columns, days: groups.pastNeutral, topInset: markerBand)
+                        .fill(Color.primary.opacity(scheme == .dark ? 0.065 : 0.085))
                 }
-                // Future neutral days: calm neutral slats.
+                // Future neutral days: crisp calm neutral slats for days left.
                 if !groups.futureNeutral.isEmpty {
-                    YearSlatBatch(lead: calendar.lead, columns: calendar.columns, days: groups.futureNeutral)
-                        .fill(Color.primary.opacity(scheme == .dark ? 0.27 : 0.24))
+                    YearSlatBatch(lead: calendar.lead, columns: calendar.columns, days: groups.futureNeutral, topInset: markerBand)
+                        .fill(Color.primary.opacity(scheme == .dark ? 0.32 : 0.25))
                 }
                 // Past event days: retain event colour, gently calmed.
                 ForEach(groups.pastEvents, id: \.hex) { group in
-                    YearSlatBatch(lead: calendar.lead, columns: calendar.columns, days: group.days)
+                    YearSlatBatch(lead: calendar.lead, columns: calendar.columns, days: group.days, topInset: markerBand)
                         .fill(YearInSlats.slatColor(hex: group.hex, scheme: scheme, fullColor: fullColor))
-                        .opacity(fullColor ? 0.62 : 0.48)
+                        .opacity(fullColor ? (scheme == .dark ? 0.52 : 0.58) : 0.42)
                         .widgetAccentable()
                 }
                 // Upcoming event days: full event colour.
                 ForEach(groups.futureEvents, id: \.hex) { group in
-                    YearSlatBatch(lead: calendar.lead, columns: calendar.columns, days: group.days)
+                    YearSlatBatch(lead: calendar.lead, columns: calendar.columns, days: group.days, topInset: markerBand)
                         .fill(YearInSlats.slatColor(hex: group.hex, scheme: scheme, fullColor: fullColor))
                         .widgetAccentable()
                 }
 
-                // Today: taller high-contrast slat; if an event also falls today,
-                // keep its colour inside a crisp primary outline.
-                if let todayHex = calendar.dayColorHex[calendar.todayIndex] {
+                // Small caret above Today's week column so Today reads at a glance.
+                TodayCaret()
+                    .fill(Color.primary)
+                    .frame(width: caretW, height: caretH)
+                    .offset(x: todayCenterX - caretW / 2, y: 0.5)
+                    .widgetAccentable()
+
+                // Today: the only hollow-outlined, taller slat on the grid —
+                // impossible to mistake for an Ink, Fog or grey event slat.
+                // If an event also falls on Today, its colour fills the inside.
+                ZStack {
+                    if let todayHex = calendar.dayColorHex[calendar.todayIndex] {
+                        Rectangle()
+                            .fill(YearInSlats.slatColor(hex: todayHex, scheme: scheme, fullColor: fullColor))
+                            .padding(strokeWidth)
+                    }
                     Rectangle()
-                        .fill(YearInSlats.slatColor(hex: todayHex, scheme: scheme, fullColor: fullColor))
-                        .overlay {
-                            Rectangle()
-                                .strokeBorder(Color.primary, lineWidth: compact ? 1.0 : 1.25)
-                        }
-                        .frame(width: todayW, height: todayH)
-                        .offset(x: todayOffsetX, y: todayY)
-                        .widgetAccentable()
-                } else {
-                    Rectangle()
-                        .fill(Color.primary)
-                        .frame(width: todayW, height: todayH)
-                        .offset(x: todayOffsetX, y: todayY)
-                        .widgetAccentable()
+                        .strokeBorder(Color.primary, lineWidth: strokeWidth)
                 }
+                .frame(width: todayW, height: todayH)
+                .offset(x: todayOffsetX, y: todayY)
+                .widgetAccentable()
             }
         }
         // Time runs left to right in every language, as on the cards' slats.
@@ -402,20 +426,20 @@ struct YearInSlatsView: View {
             header(yearCal)
             if large {
                 monthAxis(yearCal)
-                    .padding(.top, 9)
-                    .padding(.bottom, 4)
+                    .padding(.top, 8)
+                    .padding(.bottom, 2)
                 YearSlatsGrid(calendar: yearCal)
-                    .frame(height: 144)
+                    .frame(height: 148)
                 Rectangle()
                     .fill(Color.primary.opacity(0.09))
                     .frame(height: 1)
-                    .padding(.top, 12)
+                    .padding(.top, 11)
                     .padding(.bottom, 10)
                 legend(yearCal)
                 Spacer(minLength: 0)
             } else {
                 YearSlatsGrid(calendar: yearCal)
-                    .padding(.top, 8)
+                    .padding(.top, 5)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -588,7 +612,7 @@ struct YearInSlatsShelfPreview: View {
             .lineLimit(1)
 
             YearSlatsGrid(calendar: yearCal, compact: true)
-                .frame(height: 36)
+                .frame(height: 40)
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 8)

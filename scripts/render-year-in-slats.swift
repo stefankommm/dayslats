@@ -8,8 +8,8 @@ import AppKit
 import SwiftUI
 
 /// The medium and the large widget side by side, each on the plain ground
-/// the desktop gives a widget that has no colour of its own. The page behind
-/// is clear; only the names under the widgets change colour.
+/// the desktop gives a widget that has no colour of its own, set on a matching
+/// light or dark canvas so the labels underneath always stay legible.
 struct Sheet: View {
     let events: [CountdownEvent]
     let now: Date
@@ -21,6 +21,7 @@ struct Sheet: View {
             widget("Large", large: true, height: 344)
         }
         .padding(20)
+        .background(dark ? Color(white: 0.11) : Color.white)
         .environment(\.colorScheme, dark ? .dark : .light)
     }
 
