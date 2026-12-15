@@ -1,3 +1,4 @@
+import RegexBuilder
 import SwiftUI
 import WidgetKit
 
@@ -50,7 +51,7 @@ enum Stock {
 
 enum Face {
     /// Tall condensed numerals: the one loud element on a card.
-    static func numeral(_ size: CGFloat) -> Font { .custom("DINCondensed-Bold", fixedSize: size) }
+    static func numeral(_ size: CGFloat) -> Font { .custom("DINCondensed-Bold", fixedSize: size).monospacedDigit() }
     static func title(_ size: CGFloat) -> Font { .custom("AvenirNext-DemiBold", fixedSize: size) }
     static func text(_ size: CGFloat) -> Font { .custom("AvenirNext-Medium", fixedSize: size) }
 }
@@ -358,11 +359,11 @@ struct DayBoxes: View, Animatable {
     /// "Next: 200 days", and where a square is more than a day, "■ = 2 days".
     private func caption(_ plan: Plan) -> some View {
         HStack(spacing: 4) {
-            if let target { Text(target) }
+            if let target { Text(digits: target, size: 10.5) }
             if target != nil, plan.days > 1 { Text(verbatim: "·") }
             if plan.days > 1 {
                 Rectangle().frame(width: 6, height: 6)
-                Text(Counted.text("tally.scale", plan.days, one: "= %lld day", other: "= %lld days"))
+                Text(digits: Counted.text("tally.scale", plan.days, one: "= %lld day", other: "= %lld days"), size: 10.5)
             }
         }
         .font(Face.text(10.5))
@@ -461,12 +462,12 @@ struct EventCard: View {
         VStack(alignment: .trailing, spacing: 1) {
             if event.isCountUp {
                 let facts = countUpFacts
-                Text(facts.title).font(Face.title(13))
-                Text(facts.detail).font(Face.text(12))
+                Text(digits: facts.title, size: 13).font(Face.title(13))
+                Text(digits: facts.detail, size: 12).font(Face.text(12))
             } else {
-                Text(event.endLabel(at: now))
+                Text(digits: event.endLabel(at: now), size: 13)
                     .font(Face.title(13))
-                Text("\(percentText) gone")
+                Text(digits: String(localized: "\(percentText) gone"), size: 12)
                     .font(Face.text(12))
                     .contentTransition(.numericText(value: progress))
             }
@@ -590,7 +591,7 @@ struct EventCard: View {
                     unit
                     if wide {
                         if !headlineText.unit.isEmpty { Text(verbatim: "·").font(Face.text(12)) }
-                        Text(event.isCountUp ? countUpFacts.title : event.endLabel(at: now))
+                        Text(digits: event.isCountUp ? countUpFacts.title : event.endLabel(at: now), size: 12)
                             .font(Face.title(12))
                             .lineLimit(1)
                     }
@@ -617,13 +618,13 @@ struct EventCard: View {
                         // beside the count: the ring says what comes next.
                         VStack(spacing: -1) {
                             Text("Next").font(Face.text(10.5))
-                            Text(climb.next.label).font(Face.title(13))
+                            Text(digits: climb.next.label, size: 13).font(Face.title(13))
                         }
                         .lineLimit(1)
                     } else {
                         VStack(spacing: -1) {
                             Text((climb.next.days - climb.days).formatted(.number.grouping(.never)))
-                                .font(Face.title(15))
+                                .font(Face.numeral(18))
                                 .contentTransition(.numericText(value: Double(climb.days)))
                             Text("to go")
                                 .font(Face.text(10.5))
@@ -632,7 +633,7 @@ struct EventCard: View {
                     }
                 } else if wide {
                     VStack(spacing: -1) {
-                        Text(percentText)
+                        Text(digits: percentText, size: 15)
                             .font(Face.title(15))
                             .contentTransition(.numericText(value: progress))
                         Text("gone")
@@ -698,6 +699,7 @@ struct EventStrip: View {
             Spacer(minLength: 6)
             Text(h.value)
                 .font(Face.numeral(h.value.hasDescender ? 19 : 22))
+                .contentTransition(.numericText())
                 .padding(.bottom, h.value.hasDescender ? -1 : -5)
             if !h.unit.isEmpty {
                 Text(h.unit)
@@ -729,5 +731,18 @@ struct EventStrip: View {
         .clipShape(RoundedRectangle(cornerRadius: 7))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(event.spoken(at: now))
+    }
+}
+
+extension Text {
+    /// Keep the surrounding words in their inherited face. DIN's capitals
+    /// sit lower than Avenir's at the same point size.
+    init(digits string: String, size: CGFloat) {
+        var label = AttributedString(string)
+        for range in string.ranges(of: OneOrMore(.digit)) {
+            guard let run = Range(range, in: label) else { continue }
+            label[run].font = Face.numeral(size * 1.18)
+        }
+        self.init(label)
     }
 }

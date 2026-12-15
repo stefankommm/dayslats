@@ -14,13 +14,15 @@
   and counts again from the day you choose. **Past runs** draws the saved
   runs as slats with the best, the number of runs and the average, and the
   medium card says **Best run yet** once the current run is the longest.
-- **Ready-made countdowns.** The first launch and an empty list open on a
+- **Ready-made countdowns.** An empty list opens on a
   page of countdowns ready to add in one click: this year, quarter, month and
   week, the weekend, New Year, Christmas and other dates everyone has, and
   starters such as Birthday, Payday or New job that only need their date. The
   countdowns of time itself follow the calendar and never run out. In the New
   Event sheet, **Need an idea?** brings them up beside the form.
-- **The time ahead.** **Time ahead**, at the top of the sidebar (⌘T), draws
+- **Home.** Dayslats opens on the next countdown and a strip of the year.
+  Click a countdown to edit it and expand **Look** to change its appearance
+  or preview size. Return to Home with ⌘T. **Ahead** draws
   every countdown on one timeline from today, over 4 weeks, 3 months or a
   year, with the coming rounds of repeating ones further along their lanes.
   Count-ups, which have no end to place, are listed under it with the

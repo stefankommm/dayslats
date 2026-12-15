@@ -50,9 +50,9 @@ struct FinishedPanel: View {
                     .font(Face.text(12))
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(dates)
+                    Text(digits: dates, size: 13)
                         .font(Face.title(13))
-                    Text(ended)
+                    Text(digits: ended, size: 12)
                         .font(Face.text(12))
                         .opacity(0.8)
                 }

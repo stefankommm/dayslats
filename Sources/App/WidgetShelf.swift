@@ -148,7 +148,7 @@ private struct ShelfRow: View {
                         .lineLimit(1)
                     // An empty slot with no widget out is only its number:
                     // "Not placed" three times over read as three things to do.
-                    Text(occupant == nil && !placed ? String(localized: "Slot \(slot)") : String(localized: "Slot \(slot)") + " · " + status)
+                    Text(digits: occupant == nil && !placed ? String(localized: "Slot \(slot)") : String(localized: "Slot \(slot)") + " · " + status, size: 10.5)
                         .font(Face.text(10.5))
                         .foregroundStyle(Color.quiet)
                         .lineLimit(1)
@@ -259,7 +259,9 @@ struct SlotBadge: View {
     var body: some View {
         let ground = Color(nsColor: .windowBackgroundColor)
         Text("\(slot)")
-            .font(Face.title(9))
+            .font(Face.numeral(12))
+            .contentTransition(.numericText())
+            .padding(.bottom, -2)
             .foregroundStyle(showing ? Color.white : Color.primary)
             .frame(width: 15, height: 15)
             .background(showing ? Self.green : ground, in: Circle())

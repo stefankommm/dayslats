@@ -153,9 +153,9 @@ struct ListView: View {
                     }
                     // Says so when the list is longer than the widget.
                     if all.count > events.count {
-                        Text(Counted.text(
+                        Text(digits: Counted.text(
                             "list.more", all.count - events.count,
-                            one: "+%lld more in Dayslats", other: "+%lld more in Dayslats"))
+                            one: "+%lld more in Dayslats", other: "+%lld more in Dayslats"), size: 10)
                             .font(Face.text(10))
                             .foregroundStyle(.secondary)
                             .padding(.leading, 2)

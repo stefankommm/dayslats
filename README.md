@@ -82,14 +82,14 @@ step needs `python3`.
 
 ## Using Dayslats
 
-Dayslats starts with one example event, New Year, and a page of ready-made
-countdowns. Click one of those to add it, or add an event of your own:
+Dayslats opens on **Home** with one example event, New Year. Click the
+poster or a sidebar event to edit it. To add your own event, follow these steps.
 
 1. Press **New Event** (⌘N), give it a name and an end date, and press **Add
    Event**. Leave **Give it a desktop widget** ticked. (A new event counts
    down; for a day that is behind you, choose **Count up from** at the top.)
-2. Pick a style, a colour and an icon. The small and medium widgets at the top
-   of the window redraw as you go.
+2. Open **Look** to choose a style, colour and icon. Switch between Small
+   and Medium to preview either widget size.
 3. Dayslats has assigned the event to a numbered slot, say **Slot 1**, and
    shows the three steps that put it on the desktop.
 4. Right-click the desktop, choose **Edit Widgets** and search for **Dayslats**.
@@ -114,8 +114,7 @@ delete (⌘⌫) the selected event.
   <img src="docs/ready-made-light.png" alt="The ready-made countdowns: time itself, counting up, dates everyone has, and starters that need a date">
 </picture>
 
-The ready-made countdowns are on show while no event is open: on the first
-launch, and whenever the list is empty. The **New Event** sheet is for an event
+The ready-made countdowns appear whenever the list is empty. The **New Event** sheet is for an event
 of your own and opens on the plain form; **Need an idea?** brings the
 ready-made ones up beside it. There a click fills in the form, which you can
 still change before you press **Add Event**; a second click on the same one
@@ -270,15 +269,17 @@ that is running now.
 
 ### The time ahead
 
-**Time ahead**, at the top of the sidebar (⌘T), draws every countdown on one
+Choose **Home** at the top of the sidebar (⌘T) to see the next countdown.
+The year strip marks today with a tall line and each countdown’s end day
+in its colour. **Ahead** draws every upcoming countdown on one
 timeline that starts today. Each event has a lane, in the sidebar's order, and
 its wait is a row of slats: a day each at **4 weeks** and **3 months**, a week
 each at **A year**. The taller slat is the end day, with the days left beside
 it.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-dark.png">
-  <img src="docs/time-ahead-light.png" alt="The time ahead: six countdowns as lanes of slats on one timeline of four weeks">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
+  <img src="docs/home-light.png" alt="The time ahead: six countdowns as lanes of slats on one timeline of four weeks">
 </picture>
 
 A repeating countdown shows its coming rounds as fainter end marks further
@@ -290,7 +291,12 @@ remembers the horizon you chose.
 
 ### Card styles
 
-**Style**, in the window, has six ways to draw an event: **Slats**, **Grid**,
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/studio-dark.png">
+  <img src="docs/studio-light.png" alt="One medium preview above the dates, repeat options and Look controls">
+</picture>
+
+**Style**, under **Look**, has six ways to draw an event: **Slats**, **Grid**,
 **Tally**, **Fill**, **Dial** and **Numeral**. Most draw how much of the wait
 is behind you. Tally draws what is still ahead: one square for each day left,
 so ten days is ten squares. The squares are as large as the card allows and
@@ -505,7 +511,7 @@ strip along the foot of the window says so.
 For development, `Dayslats --demo` opens the window on demo events without
 touching your saved ones, and `Dayslats --snapshot out.png [--dark]` writes a
 picture of it and quits. The flags that pick what is shown are listed in the
-`Snapshot` comment in `Sources/App/DayslatsApp.swift`: `--first`, `--time`,
+`Snapshot` comment in `Sources/App/DayslatsApp.swift`: `--first` shows Home with one example, `--empty`,
 `--ideas` and `--ready=year` picture the ready-made countdowns, `--up` and
 `--since=100` count-ups, `--ahead` the time ahead, and `--folded` and `--clear`
 the Finished group. Every picture on this page is taken on one day, with

@@ -94,9 +94,9 @@ struct MonthCalendar: View {
                 Text(month.formatted(.dateTime.month(.wide)))
                     .font(Face.title(15))
                 Text(month.formatted(.dateTime.year()))
-                    .font(Face.text(15))
+                    .font(Face.numeral(18))
                     .foregroundStyle(Color.quiet)
-                    .monospacedDigit()
+                    .contentTransition(.numericText())
             }
             .padding(.leading, Self.inset)
             .contentTransition(.opacity)
@@ -173,8 +173,7 @@ struct MonthCalendar: View {
                     // Where a year back would go less far than it says.
                     .disabled(!canGoBackAYear)
                 Text(month.formatted(.dateTime.year()))
-                    .font(Face.text(12))
-                    .monospacedDigit()
+                    .font(Face.numeral(15))
                     .foregroundStyle(Color.quiet)
                     .frame(minWidth: 36)
                     .contentTransition(.numericText())
@@ -202,8 +201,8 @@ struct MonthCalendar: View {
             choose(day)
         } label: {
             Text("\(calendar.component(.day, from: day))")
-                .font(selected || today ? Face.title(13) : Face.text(13))
-                .monospacedDigit()
+                .font(Face.numeral(16))
+                .contentTransition(.numericText())
                 .foregroundStyle(selected ? onTint : Color.primary)
                 .frame(width: Self.disc, height: Self.disc)
                 .background(selected ? tint : Color.clear)

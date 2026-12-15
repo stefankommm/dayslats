@@ -395,6 +395,7 @@ struct AheadLaneView: View {
             HStack(alignment: .center, spacing: 2) {
                 Text(c.value)
                     .font(Face.numeral(metrics.numeral))
+                    .contentTransition(.numericText())
                     // DIN Condensed carries deep descender space below its numerals.
                     .padding(.bottom, -metrics.numeral * 0.24)
                 Text(c.unit)
@@ -443,7 +444,7 @@ private struct AheadGrid: View {
             drawn.weeks.fill(Color.primary.opacity(0.08))
             drawn.months.fill(Color.primary.opacity(0.18))
             ForEach(drawn.marks) { mark in
-                Text(mark.text)
+                Text(digits: mark.text, size: m.rulerType)
                     .font(mark.month ? Face.title(m.rulerType) : Face.text(m.rulerType))
                     .foregroundStyle(Color.primary.opacity(mark.month ? 1 : 0.6))
                     .fixedSize()
@@ -560,9 +561,9 @@ struct TimeAheadChart<Row: View>: View {
                         .frame(height: lane)
                 }
                 if all.count > shown.count {
-                    Text(Counted.text(
+                    Text(digits: Counted.text(
                         "list.more", all.count - shown.count,
-                        one: "+%lld more in Dayslats", other: "+%lld more in Dayslats"))
+                        one: "+%lld more in Dayslats", other: "+%lld more in Dayslats"), size: 10)
                         .font(Face.text(10))
                         .foregroundStyle(.secondary)
                         .frame(height: lane)
