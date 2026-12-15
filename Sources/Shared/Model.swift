@@ -349,7 +349,8 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
         let cal = Calendar.current
         let days = cal.dateComponents(
             [.day], from: cal.startOfDay(for: start), to: cal.startOfDay(for: end)).day ?? 0
-        return period == nil ? days : days + 1
+        // Never fewer than none, for a start written after the end.
+        return max(0, period == nil ? days : days + 1)
     }
 
     /// Share of the start-to-end span that has passed, clamped to 0...1. For
@@ -859,6 +860,21 @@ enum AddLink {
                 return .invalid(String(localized: "“\(rawDate)” is not a valid date. Use YYYY-MM-DD."))
             }
             event.end = endDate
+            var recurrence: Recurrence?
+            if let rawRepeat = params["repeat"] {
+                let trimmed = rawRepeat.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let parsed = Recurrence.parse(trimmed) else {
+                    return .invalid(String(localized: "“\(trimmed)” is not a valid repeat. Use weekly, monthly or yearly."))
+                }
+                recurrence = parsed
+            }
+            // A countdown to a day gone by has nothing to count, as a
+            // count-up from a day to come has not: one that repeats picks
+            // up at its round that is running now.
+            let endDay = cal.startOfDay(for: endDate)
+            guard endDay >= today || recurrence != nil else {
+                return .invalid(String(localized: "\(rawDate) has already passed. Give a date still to come, or add repeat= for one that comes round again."))
+            }
             if let rawStart = params["start"] {
                 let trimmed = rawStart.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty, let parsed = EventDate.parse(trimmed) else {
@@ -869,15 +885,10 @@ enum AddLink {
                 }
                 event.start = parsed
             } else {
-                event.start = today
+                // Never after the end: a repeating one's past end starts it.
+                event.start = min(today, endDay)
             }
-            if let rawRepeat = params["repeat"] {
-                let trimmed = rawRepeat.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard let parsed = Recurrence.parse(trimmed) else {
-                    return .invalid(String(localized: "“\(trimmed)” is not a valid repeat. Use weekly, monthly or yearly."))
-                }
-                event.recurrence = parsed
-            }
+            event.recurrence = recurrence
         }
 
         event.colorHex = defaultColorHex

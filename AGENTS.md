@@ -25,7 +25,7 @@ Parameters:
 | Parameter | Required | Values |
 | --- | --- | --- |
 | `title` | Yes, except with `period` | Event name (`%20` or `+` for spaces; encode literal `+` as `%2B`). With `period` and no title, the event is called after the stretch it is on (`2027`, `Q1 2027`, `February`). |
-| `date` | Yes for a countdown | End date: `YYYY-MM-DD` (local midnight) or ISO-8601 timestamp. `end` is accepted too. |
+| `date` | Yes for a countdown | End date: `YYYY-MM-DD` (local midnight) or ISO-8601 timestamp. `end` is accepted too. Today or later, unless `repeat` is given: a repeating countdown picks up at its current round. |
 | `start` | No | Start date (`YYYY-MM-DD` or ISO-8601). Defaults to today. Must not be after `date`. |
 | `since` | For a count-up | The day it started: today or earlier. Same as `countsUp=1` with `start` (or `date`). Cannot be combined with `repeat` or `period`. |
 | `countsUp` | No | `1` (or `true`) makes a count-up from `start` (or `date`). |

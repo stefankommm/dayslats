@@ -288,7 +288,7 @@ try:
     print("Test 6: dayslats://add valid URLs (selects, saves, reloads widgets)...")
     reloads_before = st["widgetReloads"]
     st = drv.send(
-        "URL dayslats://add?title=Flight+to+Lisbon&date=2026-12-23&start=2026-12-01"
+        "URL dayslats://add?title=Flight+to+Lisbon&date=2099-12-23&start=2026-12-01"
         "&repeat=yearly&colour=Spruce&symbol=airplane&style=gradient"
     )
     assert st.get("notice") is None, f"Unexpected notice: {st.get('notice')}"
@@ -302,14 +302,14 @@ try:
     assert lisbon["repeatPhrase"] == "yearly"
 
     # Unencoded #hex and display style name "Dial"
-    st = drv.send("URL dayslats://add?title=Hex%20Test&date=2026-12-25&colour=#F27B21&symbol=sparkles&style=Dial")
+    st = drv.send("URL dayslats://add?title=Hex%20Test&date=2099-12-25&colour=#F27B21&symbol=sparkles&style=Dial")
     hex_ev = next(e for e in st["events"] if e["title"] == "Hex Test")
     assert hex_ev["colorHex"] == "#F27B21"
     assert hex_ev["style"] == "ring"
     assert st["selection"] == hex_ev["id"]
 
     # Encoded %2B preserved while + becomes space
-    st = drv.send("URL dayslats://add?title=C%2B%2B+Exam&date=2026-12-28&colour=%23D43A8C&repeat=weekly")
+    st = drv.send("URL dayslats://add?title=C%2B%2B+Exam&date=2099-12-28&colour=%23D43A8C&repeat=weekly")
     cpp_ev = next(e for e in st["events"] if e["title"] == "C++ Exam")
     assert cpp_ev["colorHex"] == "#D43A8C"
     assert cpp_ev["repeatPhrase"] == "weekly"
@@ -319,14 +319,15 @@ try:
     print("Test 7: dayslats://add invalid URLs report problem without adding garbage...")
     count_before = len(st["events"])
     bad_urls = [
-        "dayslats://add?date=2026-12-23",
+        "dayslats://add?date=2099-12-23",
         "dayslats://add?title=No+Date",
         "dayslats://add?title=Bad+Date&date=2026-02-30",
-        "dayslats://add?title=Backwards&start=2026-12-30&date=2026-12-23",
-        "dayslats://add?title=Bad+Repeat&date=2026-12-23&repeat=hourly",
-        "dayslats://add?title=Bad+Colour&date=2026-12-23&colour=octarine",
-        "dayslats://add?title=Bad+Symbol&date=2026-12-23&symbol=definitely.not.an.sf.symbol",
-        "dayslats://add?title=Bad+Style&date=2026-12-23&style=neon",
+        "dayslats://add?title=Backwards&start=2099-12-30&date=2099-12-23",
+        "dayslats://add?title=Bad+Repeat&date=2099-12-23&repeat=hourly",
+        "dayslats://add?title=Bad+Colour&date=2099-12-23&colour=octarine",
+        "dayslats://add?title=Bad+Symbol&date=2099-12-23&symbol=definitely.not.an.sf.symbol",
+        "dayslats://add?title=Bad+Style&date=2099-12-23&style=neon",
+        "dayslats://add?title=Gone+by&date=2020-01-01",
     ]
     for url in bad_urls:
         st = drv.send(f"URL {url}")
@@ -334,6 +335,11 @@ try:
         assert st.get("notice") and st["notice"].startswith("invalidLink:"), (
             f"Expected invalidLink notice for {url}, got {st.get('notice')}"
         )
+    # A day gone by is fine for one that repeats: it starts no later than it ends.
+    st = drv.send("URL dayslats://add?title=Old+rent&date=2020-01-01&repeat=monthly")
+    old_rent = next(e for e in st["events"] if e["title"] == "Old rent")
+    assert old_rent["start"] <= old_rent["end"], f"Start after end: {old_rent}"
+    st = drv.send(f"DELETE_LOCAL {[e['id'] for e in st['events']].index(old_rent['id'])}")
     print("  PASS")
 
     # 8. Existing dayslats://event/<id> link still selects event.
