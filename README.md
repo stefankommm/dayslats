@@ -23,7 +23,7 @@ that mattered, in a window and in desktop widgets.
   shows the days left and how much of the wait is already behind you.
 - **Counting up.** The days since you quit smoking, started the job or moved
   in. A count-up never ends: it works its way from one milestone to the next,
-  100 days, a year, two years.
+  100 days, a year, two years. Start over at any time and keep the past runs.
 - **Ready-made countdowns.** This year, this month, the weekend, Christmas, a
   birthday, a new job: one click adds one, and the ones that count time itself
   never run out.
@@ -173,7 +173,7 @@ events in a group of their own, **Counting up**, under the countdowns.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-dark.png">
-  <img src="docs/count-up-light.png" alt="A count-up selected in the Dayslats window: 128 days since, on the way to 200">
+  <img src="docs/count-up-light.png" alt="A count-up selected in the Dayslats window: Smoke-free for 128 days, with its seven past runs drawn as slats">
 </picture>
 
 With no end to measure against, the cards draw the way to the next milestone:
@@ -197,6 +197,34 @@ Tally's squares are the days to the milestone after.
 
 A count-up takes a slot widget like any other event. **Next up** leaves
 count-ups out, and **All events** lists them after the countdowns.
+
+#### Starting over
+
+A streak can break: a cigarette after all, another outage. Choose **Start
+Over…** beside the start date, in the **Event** menu (⇧⌘R) or by
+right-clicking the event in the sidebar, and pick today or any day back to the
+current start. Dayslats saves the run that ended, its dates and length, and
+counts from the day you chose. To correct a date without saving a run, click
+the date in **Since** instead.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-start-over-dark.png">
+  <img src="docs/count-up-start-over-light.png" alt="Start Over with today selected and a 128-day run to save">
+</picture>
+
+**Past runs** keeps the last 100 completed runs. Taller slats mean longer
+runs. The last slat, in full colour, is the current run. The best, count
+and average cover just the completed ones. Scroll sideways to see older
+runs, hover over a slat for its dates, or right-click it to **Remove Run**.
+⌘Z undoes either starting over or removing a run.
+
+Once the current run passes the longest saved one, the medium widget
+reads **Best run yet**. Until then it shows the previous best where it fits.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/count-up-runs-dark.png">
+  <img src="docs/count-up-runs-light.png" alt="Medium cards showing Best run yet and a previous best of 128 days">
+</picture>
 
 ### When a countdown ends
 

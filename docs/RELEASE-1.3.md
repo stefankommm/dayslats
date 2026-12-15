@@ -9,6 +9,11 @@
   on the day itself it reads **100 days today**. Count-ups have a group of
   their own in the sidebar, **Counting up**, and **Counts** in the window
   turns a countdown into a count-up and back.
+- **Starting over.** When a streak breaks, **Start Over…** (beside the start
+  date, in the Event menu with ⇧⌘R, or on the row) saves the run that ended
+  and counts again from the day you choose. **Past runs** draws the saved
+  runs as slats with the best, the number of runs and the average, and the
+  medium card says **Best run yet** once the current run is the longest.
 - **Ready-made countdowns.** The first launch and an empty list open on a
   page of countdowns ready to add in one click: this year, quarter, month and
   week, the weekend, New Year, Christmas and other dates everyone has, and
@@ -42,4 +47,5 @@
 - A file saved by Dayslats 1.3 still opens in 1.2. There a count-up shows as a
   countdown that ended on its first day, an event that follows the calendar
   keeps the dates it was last saved with, a Tally card is drawn as Slats, and
-  pins are ignored.
+  pins and past runs are ignored. Dayslats keeps the last 100 runs of each
+  count-up.

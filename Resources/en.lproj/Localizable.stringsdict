@@ -338,6 +338,22 @@
 			<string>%lld days</string>
 		</dict>
 	</dict>
+	<key>runs.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld run</string>
+			<key>other</key>
+			<string>%lld runs</string>
+		</dict>
+	</dict>
 	<key>milestone.years</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

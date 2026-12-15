@@ -119,7 +119,13 @@ extension CountdownEvent {
         var parts = [displayTitle, count]
         if let period, !hasOwnTitle { parts = [String(localized: "\(count) of \(period.phrase(for: start))")] }
         if isCountUp {
-            let next = climb(at: now).next
+            let climb = climb(at: now)
+            if let best = bestRun {
+                parts.append(climb.days > best
+                    ? String(localized: "Best run yet")
+                    : String(localized: "Best: \(Counted.days(best))"))
+            }
+            let next = climb.next
             let day = next.date.formatted(.dateTime.day().month(.wide))
             parts.append(String(localized: "\(next.label) on \(day)"))
         } else if !isOver(at: now) {
@@ -426,15 +432,13 @@ struct EventCard: View {
 
     /// What the wide card has room for and the small one does not: the day
     /// the event ends and how far along it is. A count-up has no end, so it
-    /// names its next milestone and the day that falls on.
+    /// names its next milestone and either its date or the best run.
     private var facts: some View {
         VStack(alignment: .trailing, spacing: 1) {
             if event.isCountUp {
-                let next = climb.next
-                Text("Next: \(next.label)")
-                    .font(Face.title(13))
-                Text("on \(CountdownEvent.shortDay(next.date, at: now))")
-                    .font(Face.text(12))
+                let facts = countUpFacts
+                Text(facts.title).font(Face.title(13))
+                Text(facts.detail).font(Face.text(12))
             } else {
                 Text(event.endLabel(at: now))
                     .font(Face.title(13))
@@ -445,6 +449,17 @@ struct EventCard: View {
         }
         .lineLimit(1)
         .fixedSize()
+    }
+
+    /// The dial has room for only the first line beside its number.
+    private var countUpFacts: (title: String, detail: String) {
+        let climb = climb
+        let next = String(localized: "Next: \(climb.next.label)")
+        if let best = event.bestRun {
+            if climb.days > best { return (String(localized: "Best run yet"), next) }
+            return (next, String(localized: "Best: \(Counted.days(best))"))
+        }
+        return (next, String(localized: "on \(CountdownEvent.shortDay(climb.next.date, at: now))"))
     }
 
     /// The big number. A word with a tail, "Today", is set a size down and
@@ -551,7 +566,7 @@ struct EventCard: View {
                     unit
                     if wide {
                         if !headlineText.unit.isEmpty { Text(verbatim: "·").font(Face.text(12)) }
-                        Text(event.isCountUp ? String(localized: "Next: \(climb.next.label)") : event.endLabel(at: now))
+                        Text(event.isCountUp ? countUpFacts.title : event.endLabel(at: now))
                             .font(Face.title(12))
                             .lineLimit(1)
                     }
@@ -573,6 +588,14 @@ struct EventCard: View {
                             .font(.system(size: 14, weight: .bold))
                             .opacity(0.8)
                             .accessibilityLabel("Milestone")
+                    } else if let best = event.bestRun, climb.days > best {
+                        // "Best run yet" took the place of what is to go
+                        // beside the count: the ring says what comes next.
+                        VStack(spacing: -1) {
+                            Text("Next").font(Face.text(10.5))
+                            Text(climb.next.label).font(Face.title(13))
+                        }
+                        .lineLimit(1)
                     } else {
                         VStack(spacing: -1) {
                             Text((climb.next.days - climb.days).formatted(.number.grouping(.never)))

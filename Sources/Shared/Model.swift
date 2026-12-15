@@ -28,6 +28,10 @@ enum CardStyle: String, Codable, CaseIterable, Identifiable {
 /// Localizable.stringsdict, where a translation gives its own. The English
 /// given at the call is the fallback, for a build without that file.
 enum Counted {
+    static func days(_ count: Int) -> String {
+        text("milestone.days", count, one: "%lld day", other: "%lld days")
+    }
+
     static func text(_ key: String, _ count: Int, one: String, other: String) -> String {
         let format = Bundle.main.localizedString(forKey: key, value: count == 1 ? one : other, table: nil)
         return String.localizedStringWithFormat(format, count)
@@ -188,7 +192,7 @@ struct Milestone: Hashable {
     /// "100 days", "2 years".
     var label: String {
         if let years { return Counted.text("milestone.years", years, one: "%lld year", other: "%lld years") }
-        return Counted.text("milestone.days", days, one: "%lld day", other: "%lld days")
+        return Counted.days(days)
     }
 }
 
@@ -223,6 +227,14 @@ struct Headline {
     /// Nil for a word. For a count-up, always the days since its start, also
     /// on an anniversary, when the value is the years.
     var count: Int? = nil
+}
+
+/// A completed count-up. Keep the calendar count as it was when the run
+/// ended, even if the Mac later changes time zone.
+struct PastRun: Codable, Hashable {
+    let start: Date
+    let end: Date
+    let days: Int
 }
 
 /// Saved as JSON. A field added later has to be optional, as `slot`,
@@ -262,6 +274,8 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     /// there to read the event; an older Dayslats shows a count-up as a
     /// countdown that ended on that day.
     var countsUp: Bool? = nil
+    /// Oldest first. The live run is still just the event's start date.
+    private(set) var runs: [PastRun]? = nil
 
     var isCountUp: Bool { countsUp == true }
 
@@ -420,6 +434,28 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
 
     // MARK: Counting up
 
+    static let runLimit = 100
+
+    var bestRun: Int? { runs?.lazy.map(\.days).max() }
+
+    /// The day one run ends is day zero of the next. Like the count on
+    /// the card this counts midnights, even across a change of the clocks.
+    mutating func startOver(on date: Date, at now: Date) {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: date)
+        guard isCountUp, day >= cal.startOfDay(for: start), day <= now else { return }
+        let run = PastRun(start: start, end: day, days: climb(at: day).days)
+        runs = Array(((runs ?? []) + [run]).suffix(Self.runLimit))
+        start = day
+        end = day
+    }
+
+    mutating func removeRun(at index: Int) {
+        guard runs?.indices.contains(index) == true else { return }
+        runs?.remove(at: index)
+        if runs?.isEmpty == true { runs = nil }
+    }
+
     /// The event as the other kind. Counting up starts today at the latest,
     /// and drops the repeat and the stretch of the calendar, which it has no
     /// use for. Counting down again needs an end that is still to come, and
@@ -557,6 +593,9 @@ extension CountdownEvent {
         // A count-up follows no stretch of the calendar: it has no end to
         // follow it with. A file edited by hand could ask for both.
         if isCountUp { period = nil }
+        if let saved = try fields.decodeIfPresent([PastRun].self, forKey: .runs), !saved.isEmpty {
+            runs = Array(saved.suffix(Self.runLimit))
+        }
     }
 }
 

@@ -79,6 +79,9 @@ struct ContentView: View {
         ) {
             NewEventSheet(event: model.draftBinding)
         }
+        .sheet(item: $model.restarting) { event in
+            StartOverSheet(event: event)
+        }
         .confirmationDialog(
             "Delete “\(model.pendingDeleteTitle)”?",
             isPresented: Binding(
@@ -485,6 +488,9 @@ struct Sidebar: View {
                 }
                 Button("Duplicate") { model.duplicate(event.id) }
                 WallPin(event: event)
+                if event.isCountUp {
+                    Button("Start Over…") { model.restarting = event }
+                }
                 Divider()
                 Button("Delete Event…", role: .destructive) { model.requestDelete(event.id) }
             }
@@ -745,7 +751,8 @@ struct Studio: View {
                     } else {
                         WidgetTray(event: $event)
                     }
-                    VStack(alignment: .leading, spacing: 18) {
+                    // Tighter with both the widget steps and the past runs to show.
+                    VStack(alignment: .leading, spacing: event.isCountUp && event.runs != nil && event.slot != nil ? 12 : 18) {
                         if event.period != nil {
                             // The calendar sets its dates and starts it over,
                             // and it can only count down: it has an end.
@@ -753,6 +760,9 @@ struct Studio: View {
                         } else {
                             row("Counts") { KindField(event: $event, now: model.now) }
                             row(event.isCountUp ? "Since" : "Dates") { DateFields(event: $event) }
+                        }
+                        if event.isCountUp, let runs = event.runs {
+                            row("Past runs") { RunHistory(event: $event, runs: runs, now: model.now) }
                         }
                         // Something that never ends has nothing to start over,
                         // and a finished countdown has Make it repeat above.
@@ -1259,6 +1269,9 @@ struct DateFields: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .padding(.leading, 8)
+            Spacer(minLength: 0)
+            DockButton(label: "Start Over…") { model.restarting = event }
+                .help("Keep this run and count from a new date (⇧⌘R)")
         }
     }
 

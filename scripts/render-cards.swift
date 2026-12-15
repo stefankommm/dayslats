@@ -5,9 +5,10 @@
 //   build/render-cards docs/cards-dark.png --dark
 // Add `--up` to draw events that count up, `--milestone` to draw them on the
 // day each reaches a milestone, `--wide` for the medium widget and `--list`
-// for the rows of the All events widget. `--wall` draws the Wall widget in
-// its three sizes instead, the large one with a cell to spare. Nothing is
-// put on screen: the picture is drawn straight into a file.
+// for the rows of the All events widget. `--runs` draws medium cards of
+// count-ups that have started over, against their best run. `--wall` draws
+// the Wall widget in its three sizes instead, the large one with a cell to
+// spare. Nothing is put on screen: the picture is drawn straight into a file.
 import AppKit
 import SwiftUI
 
@@ -21,6 +22,9 @@ struct Sheet: View {
     let dark: Bool
     var wide = false
     var list = false
+    /// The style's name under each card. Left off where the cards are about
+    /// something else, such as past runs: the cards say what matters.
+    var labels = true
 
     var body: some View {
         if list { strips } else { cards }
@@ -43,13 +47,17 @@ struct Sheet: View {
             ForEach(events) { event in
                 VStack(spacing: 10) {
                     card(event)
-                    Text(event.style.label)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(dark ? Color.white.opacity(0.72) : Color.black.opacity(0.62))
+                    if labels { label(event) }
                 }
             }
         }
         .padding(20)
+    }
+
+    private func label(_ event: CountdownEvent) -> some View {
+        Text(event.style.label)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(dark ? Color.white.opacity(0.72) : Color.black.opacity(0.62))
     }
 
     private func card(_ event: CountdownEvent) -> some View {
@@ -124,7 +132,7 @@ struct RenderCards {
     static func main() {
         let args = CommandLine.arguments
         guard args.count > 1 else {
-            fatalError("usage: render-cards out.png [--dark] [--up] [--milestone] [--wide] [--list] [--wall]")
+            fatalError("usage: render-cards out.png [--dark] [--up] [--milestone] [--wide] [--list] [--runs] [--wall]")
         }
         let cal = Calendar.current
         // The same day as the window pictures, so that the pictures agree
@@ -187,10 +195,26 @@ struct RenderCards {
             save(WallSheet(events: order, now: now, dark: dark), to: args[1])
             return
         }
-        let events = args.contains("--up") || reached ? counting : countdowns
+        let runs = args.contains("--runs")
+        var events = args.contains("--up") || reached ? counting : countdowns
+        if runs {
+            // Each has started over once: after a run as long as the one
+            // now, longer, and shorter.
+            func again(_ event: CountdownEvent, after days: Int) -> CountdownEvent {
+                var copy = event
+                copy.start = cal.date(byAdding: .day, value: -days, to: event.start)!
+                copy.startOver(on: event.start, at: now)
+                return copy
+            }
+            events = [
+                again(since("Smoke-free", "leaf.fill", "#12735F", .bar, days: 128), after: 104),
+                again(since("Last outage", "bolt.fill", "#2346E8", .dots, days: 74), after: 128),
+                again(since("Running streak", "figure.run", "#17171C", .ring, days: 23), after: 18),
+            ]
+        }
         save(Sheet(
             events: events, now: now, dark: dark,
-            wide: args.contains("--wide"), list: args.contains("--list")), to: args[1])
+            wide: runs || args.contains("--wide"), list: args.contains("--list"), labels: !runs), to: args[1])
     }
 
     @MainActor
