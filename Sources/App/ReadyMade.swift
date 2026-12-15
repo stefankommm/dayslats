@@ -76,13 +76,16 @@ struct ReadyMade: Identifiable {
             event.recurrence = period.recurrence
             return event.resolved(at: now)
         case .weekend:
-            // On a Saturday it reads "Today"; on the Sunday it has started over.
+            // On a Saturday it reads "Today"; on the Sunday it has started
+            // over: the weekend it is in began yesterday, and the round on
+            // now is the one to next Saturday.
             let end = cal.dateIntervalOfWeekend(containing: now)?.start
                 ?? cal.nextWeekend(startingAfter: now)?.start
                 ?? cal.date(byAdding: .day, value: 7, to: today) ?? today
             event.end = end
             event.start = cal.date(byAdding: .day, value: -7, to: end) ?? today
             event.recurrence = .weekly
+            return event.resolved(at: now)
         case .yearly(let month, let day):
             // The next one, today's included, counted from the one before:
             // the card shows how far through the wait the year already is.
