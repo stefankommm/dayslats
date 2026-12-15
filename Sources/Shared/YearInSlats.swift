@@ -543,17 +543,19 @@ struct YearInSlatsView: View {
 
     @ViewBuilder
     private func legendCount(for item: YearCalendar.Upcoming) -> some View {
-        if item.daysUntil == 0 {
-            let word = item.event.recurrence == nil ? String(localized: "Done") : String(localized: "Today")
-            Text(word)
+        // As the cards and the time ahead say it: hours on the last day,
+        // and "Done" or "Today" only once the end has come.
+        let h = item.event.headline(at: now)
+        if h.isWord {
+            Text(h.value)
                 .font(Face.title(11))
                 .lineLimit(1)
         } else {
             HStack(alignment: .lastTextBaseline, spacing: 1.5) {
-                Text(item.daysUntil.formatted(.number.grouping(.never)))
+                Text(h.value)
                     .font(Face.numeral(17))
                     .monospacedDigit()
-                Text("d")
+                Text(h.isHours ? "h" : "d")
                     .font(Face.text(10))
                     .foregroundStyle(Color.primary.opacity(0.55))
             }
