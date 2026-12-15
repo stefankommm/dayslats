@@ -5,8 +5,9 @@
 //   build/render-cards docs/cards-dark.png --dark
 // Add `--up` to draw events that count up, `--milestone` to draw them on the
 // day each reaches a milestone, `--wide` for the medium widget and `--list`
-// for the rows of the All events widget. Nothing is put on screen: the
-// picture is drawn straight into a file.
+// for the rows of the All events widget. `--wall` draws the Wall widget in
+// its three sizes instead, the large one with a cell to spare. Nothing is
+// put on screen: the picture is drawn straight into a file.
 import AppKit
 import SwiftUI
 
@@ -83,13 +84,47 @@ struct Sheet: View {
     }
 }
 
+/// The Wall widget in its three sizes: the medium and the large side by side,
+/// the extra large under them. The large one has a card fewer than it holds,
+/// to show what an empty cell says. The ground is clear, as for the cards.
+struct WallSheet: View {
+    let events: [CountdownEvent]
+    let now: Date
+    let dark: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            HStack(alignment: .top, spacing: 22) {
+                wall("Medium", cards: events, capacity: 2, width: 344, height: 164)
+                wall("Large", cards: Array(events.prefix(3)), capacity: 4, width: 344, height: 344)
+            }
+            wall("Extra large", cards: events, capacity: 8, width: 710, height: 344)
+        }
+        .padding(20)
+    }
+
+    private func wall(_ name: String, cards: [CountdownEvent], capacity: Int, width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            Wall(events: cards, now: now, capacity: capacity)
+                .frame(width: width, height: height)
+                .background(dark ? Color(white: 0.16) : Color(white: 0.93))
+                .clipShape(RoundedRectangle(cornerRadius: 27, style: .continuous))
+                .shadow(color: .black.opacity(0.18), radius: 9, y: 5)
+            Text(name)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(dark ? Color.white.opacity(0.72) : Color.black.opacity(0.62))
+        }
+        .environment(\.colorScheme, dark ? .dark : .light)
+    }
+}
+
 @main
 struct RenderCards {
     @MainActor
     static func main() {
         let args = CommandLine.arguments
         guard args.count > 1 else {
-            fatalError("usage: render-cards out.png [--dark] [--up] [--milestone] [--wide] [--list]")
+            fatalError("usage: render-cards out.png [--dark] [--up] [--milestone] [--wide] [--list] [--wall]")
         }
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
@@ -135,14 +170,33 @@ struct RenderCards {
             make("Product launch", "flag.checkered", "#F5B700", .ring, left: 3, span: 30),
             make("Birthday", "gift.fill", "#17171C", .number, left: 118, span: 365),
         ]
+        let dark = args.contains("--dark")
+        if args.contains("--wall") {
+            // Two pinned, so they come first; the rest fill in soonest first,
+            // with the count-ups after every countdown.
+            var wall = countdowns + [counting[0], counting[3]] + [
+                make("Rent", "banknote.fill", "#D43A8C", .gradient, left: 18, span: 31),
+                make("Moving day", "house.fill", "#6B3FA0", .bar, left: 56, span: 90),
+            ]
+            wall[1].pinOrder = 1
+            wall[5].pinOrder = 2
+            let order = EventStore.wall(wall, at: Date())
+            save(WallSheet(events: order, now: Date(), dark: dark), to: args[1])
+            return
+        }
         let events = args.contains("--up") || reached ? counting : countdowns
-        let renderer = ImageRenderer(content: Sheet(
-            events: events, now: Date(), dark: args.contains("--dark"),
-            wide: args.contains("--wide"), list: args.contains("--list")))
+        save(Sheet(
+            events: events, now: Date(), dark: dark,
+            wide: args.contains("--wide"), list: args.contains("--list")), to: args[1])
+    }
+
+    @MainActor
+    static func save(_ view: some View, to path: String) {
+        let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
         else { fatalError("could not render") }
-        try! png.write(to: URL(fileURLWithPath: args[1]))
+        try! png.write(to: URL(fileURLWithPath: path))
     }
 }

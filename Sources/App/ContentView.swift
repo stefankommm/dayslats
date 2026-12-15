@@ -471,6 +471,7 @@ struct Sidebar: View {
                     DispatchQueue.main.async { model.renameRequests += 1 }
                 }
                 Button("Duplicate") { model.duplicate(event.id) }
+                WallPin(event: event)
                 Divider()
                 Button("Delete Event…", role: .destructive) { model.requestDelete(event.id) }
             }
@@ -486,11 +487,12 @@ struct Sidebar: View {
     private func spoken(_ event: CountdownEvent) -> String {
         let day = (event.isCountUp ? event.start : event.end).formatted(date: .long, time: .omitted)
         // A repeating event on its end day is due, not over.
-        let text = event.isCountUp
+        var text = event.isCountUp
             ? String(localized: "\(event.spoken(at: model.now)), counting up from \(day)")
             : event.isOver(at: model.now) && event.recurrence == nil
             ? String(localized: "\(event.spoken(at: model.now)), ended \(day)")
             : String(localized: "\(event.spoken(at: model.now)), ends \(day)")
+        if event.pinOrder != nil { text = String(localized: "\(text), pinned to the Wall") }
         guard let slot = event.slot else { return text }
         return model.placedSlots.contains(slot)
             ? String(localized: "\(text), showing in the Slot \(slot) widget")
@@ -554,6 +556,7 @@ struct SidebarRow: View {
                     if let reached {
                         // The one day the line under the name speaks up.
                         HStack(spacing: 3) {
+                            if event.pinOrder != nil { PinMark() }
                             Image(systemName: Milestone.symbol)
                                 .font(.system(size: 7, weight: .bold))
                             Text("\(reached.label) today")
@@ -562,6 +565,7 @@ struct SidebarRow: View {
                         }
                     } else {
                         HStack(spacing: 3) {
+                            if event.pinOrder != nil { PinMark() }
                             if let recurrence = event.recurrence {
                                 Image(systemName: "repeat")
                                     .font(.system(size: 8.5, weight: .bold))
@@ -750,6 +754,7 @@ struct Studio: View {
                 .onChange(of: model.renameRequests) { _, _ in nameFocused = true }
                 .help("Click to rename")
                 .accessibilityLabel("Event name")
+            PinButton(event: event)
             Button {
                 model.requestDelete(event.id)
             } label: {

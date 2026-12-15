@@ -242,6 +242,9 @@ struct CountdownEvent: Codable, Identifiable, Hashable {
     var colorHex = "#2346E8"
     /// Which "Slot N" widget shows this event (1...slotCount), or nil for none.
     var slot: Int? = nil
+    /// Set for an event pinned to the Wall widget: pinned events come first
+    /// there, lowest number first. Optional, so older files still load.
+    var pinOrder: Int? = nil
     /// Set for an event that starts over when it ends, such as rent. Optional,
     /// so files saved before repeating existed still load.
     var recurrence: Recurrence? = nil
@@ -544,6 +547,7 @@ extension CountdownEvent {
         style = try fields.decode(CardStyle.self, forKey: .style)
         colorHex = try fields.decode(String.self, forKey: .colorHex)
         slot = try fields.decodeIfPresent(Int.self, forKey: .slot)
+        pinOrder = try fields.decodeIfPresent(Int.self, forKey: .pinOrder)
         recurrence = try? fields.decodeIfPresent(Recurrence.self, forKey: .recurrence)
         // A period a newer version added is read as none: the event keeps
         // the dates and the repeat it was saved with.

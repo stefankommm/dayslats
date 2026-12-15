@@ -553,6 +553,14 @@ final class AppModel: ObservableObject {
     /// The event in a slot, as it stands now: its name can be the year's.
     func occupant(of slot: Int) -> CountdownEvent? { events.first { $0.slot == slot }?.resolved(at: now) }
 
+    /// Pins an event to the Wall widget after the ones pinned already, or
+    /// takes its pin away. The others keep their places.
+    func setPinned(_ pinned: Bool, for id: CountdownEvent.ID) {
+        guard let index = events.firstIndex(where: { $0.id == id }) else { return }
+        let last = events.compactMap(\.pinOrder).max() ?? 0
+        events[index].pinOrder = pinned ? last + 1 : nil
+    }
+
     /// A slot no event is using, preferring one whose widget is already placed.
     var firstFreeSlot: Int? {
         let free = (1...CountdownEvent.slotCount).filter { occupant(of: $0) == nil }
@@ -569,6 +577,7 @@ final class AppModel: ObservableObject {
         // name would stop it being called after the year it is on.
         if copy.hasOwnTitle || copy.period == nil { copy.title = String(localized: "\(copy.displayTitle) copy") }
         copy.slot = nil
+        copy.pinOrder = nil
         // The new row slides into its place in the list.
         withAnimation(Motion.settle) {
             events.append(copy)
@@ -725,17 +734,17 @@ struct EventCommands: Commands {
 /// the same demo events and stays open. Add `--select=N` to select the Nth
 /// event, `--new` to show the New Event sheet, `--calendar` to open the end
 /// date's calendar, `--slots` to open the slot picker, `--taken=N` to fill the
-/// first N slots, `--placed` to act as if the Slot 1 widget were on the desktop
-/// (`--placed=1,3` for the widgets of other slots), `--due` to make the
-/// repeating demo event due today, `--custom` to have it repeat every two
-/// weeks, `--up` to open the New Event sheet on a count-up, `--since=N` to put
-/// the newer demo count-up N days in (100 is a milestone day, 365 an
-/// anniversary, 0 its first day), `--problem` to show the alert for an
-/// unreadable events file or `--focus` to draw the list as holding the
-/// keyboard, `--empty` to show the window with no events, `--first` to show it
-/// as the first launch does, `--today=2027-02-10` to set the day it is,
-/// `--time` to fill the list with the countdowns of time itself, and
-/// `--ready=ID` to fill the New Event sheet from a ready-made countdown
+/// first N slots, `--unpinned` to leave the Wall to fill itself, `--placed` to
+/// act as if the Slot 1 widget were on the desktop (`--placed=1,3` for the
+/// widgets of other slots), `--due` to make the repeating demo event due today,
+/// `--custom` to have it repeat every two weeks, `--up` to open the New Event
+/// sheet on a count-up, `--since=N` to put the newer demo count-up N days in
+/// (100 is a milestone day, 365 an anniversary, 0 its first day), `--problem`
+/// to show the alert for an unreadable events file or `--focus` to draw the
+/// list as holding the keyboard, `--empty` to show the window with no events,
+/// `--first` to show it as the first launch does, `--today=2027-02-10` to set
+/// the day it is, `--time` to fill the list with the countdowns of time itself,
+/// and `--ready=ID` to fill the New Event sheet from a ready-made countdown
 /// (`--ready=year`, `--ready=new-job`; the ids are in `ReadyMade.all`),
 /// `--ideas` to open the sheet with the ready-made countdowns beside the form.
 /// `--ahead` shows the time ahead in place of an event, `--ahead=months` or
@@ -898,6 +907,12 @@ enum Snapshot {
             make("Exam week", "book.fill", "#6B3FA0", .bar, left: -6, span: 4),
         ]
         events[4].recurrence = .yearly
+        // Thesis deadline and Trip to Lisbon are pinned to the Wall;
+        // `--unpinned` leaves the Wall to fill itself.
+        if !CommandLine.arguments.contains("--unpinned") {
+            events[3].pinOrder = 1
+            events[1].pinOrder = 2
+        }
         // Due on the first of the month and already past: it shows as the
         // round that ends on the first of next month.
         // `--due` makes it due today instead, to picture the end day.

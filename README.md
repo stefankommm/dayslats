@@ -264,23 +264,36 @@ the desktop or into Notification Centre.
 | Next up | Changes by itself: whichever countdown ends soonest, of those still counting down |
 | All events | A list of your countdowns, soonest first, then your count-ups, and how many more there are |
 | Time ahead | The next four weeks as a timeline, with a lane for each of your next countdowns |
+| Wall | 2, 4 or 8 cards at once: the events you pin first, then the countdowns that end soonest |
 
-**Widgets**, at the foot of the sidebar, lists all four slots: which event each
-one holds, and whether its widget has been placed yet. A green tick means the
+**Widgets**, at the foot of the sidebar, lists the slots in use and one spare:
+which event each one holds, and whether its widget has been placed yet. A green tick means the
 widget is out and showing the event. Click a slot to go to its event, or an
 empty slot to put the selected event there.
 
 ![The Widgets list in the sidebar](docs/widget-overview.png)
 
 To show an event in a different slot widget, use **Change Slot**; **Unassign**
-takes it off its widget. **Next up**, **All events** and **Time ahead** fill
-themselves in and need no setup. Click a widget to open Dayslats on the event
+takes it off its widget. **Wall**, **Next up**, **All events** and **Time
+ahead** fill themselves in and need no setup. Click a widget to open Dayslats on the event
 it shows, and right-click a placed widget to switch between small and medium.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/time-ahead-widget-dark.png">
   <img src="docs/time-ahead-widget-light.png" width="620" alt="The Time ahead widget, medium and large">
 </picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/wall-dark.png">
+  <img src="docs/wall-light.png" width="620" alt="The Wall widget in its three sizes, the large one with a cell to spare">
+</picture>
+
+**Wall** comes in medium, large and extra large, with 2, 4 or 8 cards. Pin an
+event to put it first: right-click it in the sidebar and choose **Pin to the
+Wall**, or click the pin beside its name. Pinned events show a small pin in the
+sidebar and keep the order you pinned them in. The cards left over go to the
+countdowns that end soonest, and to count-ups only once every countdown has a
+card. A cell with nothing to show says how to fill it.
 
 **Time ahead** comes in medium and large. Click a lane to open that event, or
 anywhere else on it to open the timeline in Dayslats.

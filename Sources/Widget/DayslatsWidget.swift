@@ -194,6 +194,41 @@ struct NextUpWidget: Widget {
     }
 }
 
+/// Several cards on one widget, with no slots to assign: the pinned events
+/// first, then the countdowns that end soonest.
+struct WallView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.showsWidgetContainerBackground) private var hasSurface
+    let entry: DayslatsEntry
+
+    var body: some View {
+        Group {
+            if entry.unreadable {
+                EmptyHint(text: DayslatsEntry.unreadableHint).padding()
+            } else if EventStore.wall(entry.events, at: entry.date).isEmpty {
+                EmptyHint(text: "Nothing coming up.\nAdd an event in Dayslats.").padding()
+            } else {
+                Wall(events: entry.events, now: entry.date,
+                     capacity: family == .systemExtraLarge ? 8 : family == .systemLarge ? 4 : 2,
+                     hasSurface: hasSurface)
+            }
+        }
+        .containerBackground(.fill.tertiary, for: .widget)
+    }
+}
+
+struct WallWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "local.dayslats.wall", provider: DayslatsProvider()) { entry in
+            WallView(entry: entry)
+        }
+        .configurationDisplayName("Wall")
+        .description("Your pinned cards first, then the countdowns that end soonest. No slots needed.")
+        .supportedFamilies([.systemMedium, .systemLarge, .systemExtraLarge])
+        .contentMarginsDisabled()
+    }
+}
+
 struct ListWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "local.dayslats.list", provider: DayslatsProvider()) { entry in
@@ -215,6 +250,7 @@ struct DayslatsWidgets: WidgetBundle {
         Slot2Widget()
         Slot3Widget()
         Slot4Widget()
+        WallWidget()
         NextUpWidget()
         ListWidget()
         TimeAheadWidget()

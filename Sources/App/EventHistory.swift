@@ -103,6 +103,9 @@ final class EventHistory {
         }
         // The count of a custom repeat is typed, a digit at a time.
         if was.recurrence != now.recurrence { return (String(localized: "Change Repeat"), "repeat:\(now.id)") }
+        if was.pinOrder != now.pinOrder {
+            return (now.pinOrder == nil ? String(localized: "Unpin from the Wall") : String(localized: "Pin to the Wall"), nil)
+        }
         if was.slot != now.slot {
             // The Event menu's own words for the two ends of it.
             if was.slot == nil { return (String(localized: "Set Up Widget"), nil) }
