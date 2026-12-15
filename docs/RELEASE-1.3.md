@@ -72,5 +72,8 @@
 - A file saved by Dayslats 1.3 still opens in 1.2. There a count-up shows as a
   countdown that ended on its first day, an event that follows the calendar
   keeps the dates it was last saved with, a Tally card is drawn as Slats, and
-  pins and past runs are ignored. Dayslats keeps the last 100 runs of each
-  count-up.
+  pins and past runs are ignored. Once 1.2 saves the file, though, what it
+  cannot read is gone for good: a count-up is written back as a countdown
+  that has ended, and its past runs, every pin and every `period` are
+  dropped. Opening the file in 1.3 again does not bring them back. Dayslats
+  keeps the last 100 runs of each count-up.
